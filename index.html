@@ -185,9 +185,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1328">
+  <meta name="version" content="Estable.1330">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1328","builtAt":"2026-11-27T20:26:27Z","commit":"5d184935","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1330","builtAt":"2026-11-29T19:22:18Z","commit":"bc28d2e5","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -51918,7 +51918,7 @@ function rstRenderFatigue(){
         if(nowPanel) nowPanel.style.background='linear-gradient(135deg,#7f1d1d 0%,#991b1b 100%)';
         if(nowIcon)  nowIcon.textContent='✈';
         if(nowState) nowState.textContent='EN VUELO';
-        if(nowSub)   nowSub.textContent=(currentFlight.dep||'?')+' → '+(currentFlight.arr||'?')+' · VY'+currentFlight.flightNum;
+        if(nowSub)   nowSub.textContent=(currentFlight.dep||'?')+' → '+(currentFlight.arr||'?')+' · '+rstVueloTxt(currentFlight.flightNum);
         if(countdown) countdown.style.display='none';
       } else if(nextTodayFlight){
         var repMin = nextTodayFlight.checkin ? t2m(nextTodayFlight.checkin) : t2m(nextTodayFlight.std||nextTodayFlight.std_actual)-55;
@@ -51926,7 +51926,7 @@ function rstRenderFatigue(){
         if(nowPanel) nowPanel.style.background='linear-gradient(135deg,#0c2340 0%,#1e3a5f 100%)';
         if(nowIcon)  nowIcon.textContent='🛂';
         if(nowState) nowState.textContent='PRÓXIMO REPORT';
-        if(nowSub)   nowSub.textContent='Hoy · Report '+fmm(repMin)+' UTC';
+        if(nowSub)   nowSub.textContent='Hoy · Report '+rstFormatTime(fmm(repMin))+(RST.useLT?' LT':' UTC');
         if(countdown && diffMs > 0){
           countdown.style.display='block';
           var dH=Math.floor(diffMs/3600000), dM=Math.floor((diffMs%3600000)/60000);
@@ -51992,7 +51992,10 @@ function rstRenderFatigue(){
     var nextDutyDate = (futureDuties[0] || {}).date;
     var nextDutyAll  = futureDuties.filter(function(e){ return e.date === nextDutyDate; });
     // Los vuelos de ese día (vacío si el próximo servicio es una imaginaria, un sim…)
-    var nextDutyFlights = nextDutyAll.filter(function(e){ return e.type === 'flight'; });
+    /* En el orden de la JORNADA, no el del array: todos los tramos de un día comparten
+       la misma presentación, así que el orden de `allDuties` no los separa y la tarjeta
+       podía enseñar la vuelta antes que la ida. */
+    var nextDutyFlights = rstOrdenaTramos(nextDutyAll.filter(function(e){ return e.type === 'flight'; }));
     var nextFirst = nextDutyAll[0] || futureFlights[0];
 
     if(lastFlight && nextFirst){
@@ -52010,7 +52013,9 @@ function rstRenderFatigue(){
       var restM = Math.floor((restMs%3600000)/60000);
       if(restVal) restVal.textContent = restH+'h'+(restM?' '+restM+'m':'');
       var nextDateLabel = nextFirst.date.slice(8)+' '+months[parseInt(nextFirst.date.slice(5,7))-1];
-      if(restSub) restSub.textContent = 'Hasta report '+fmm(nfRep)+' · '+nextDateLabel;
+      /* La misma hora y la misma etiqueta que la tarjeta del próximo servicio: con el
+         roster en local esto salía en zulú y sin etiqueta, al lado de un «05:20 LT». */
+      if(restSub) restSub.textContent = 'Hasta report '+rstFormatTime(fmm(nfRep))+(RST.useLT?' LT':' UTC')+' · '+nextDateLabel;
       var restPct = Math.min(100, Math.round(restH/12*100));
       var restColor = restH < 10 ? '#ef4444' : restH < 12 ? '#f97316' : '#34d399';
       if(restBar){ restBar.style.width=restPct+'%'; restBar.style.background=restColor; }
@@ -52142,7 +52147,7 @@ function rstRenderFatigue(){
             + '<div style="font-size:13px;font-weight:800;color:'+_routeClr+';font-family:\'Space Grotesk\',sans-serif">'+depDisp+' → '+(f.arr||'?')
             + (isPos ? ' <span style="font-size:9px;font-weight:700;background:rgba(245,158,11,.15);color:'+(isPos&&_isDay?'#92400E':'#FBB040')+';border:1px solid rgba(245,158,11,.3);border-radius:4px;padding:1px 5px">POSICIONAL</span>' : '')
             + '</div>'
-            + '<div style="font-size:10px;color:'+_metaClr+';font-family:\'Space Mono\',monospace">VY'+(f.flightNum||'?')+(f.acType?' · '+f.acType:'')+'</div>'
+            + '<div style="font-size:10px;color:'+_metaClr+';font-family:\'Space Mono\',monospace">'+rstVueloTxt(f.flightNum)+(f.acType?' · '+f.acType:'')+'</div>'
             + '</div>'
             + '<div style="text-align:right;flex-shrink:0">'
             + '<div style="font-size:12px;font-weight:800;color:'+_stdClr+';font-family:\'Space Mono\',monospace">'+stdDisp+'</div>'
@@ -54704,6 +54709,15 @@ function rstCadena(legs){
   }
   return out.length === legs.length ? out : null;
 }
+
+/* El nº de vuelo, con el prefijo VY UNA vez: el importador ya lo guarda como «VY3031»
+   y la tarjeta le añadía otro («VYVY3031»). Un número a pelo («3031») sí lo recibe. */
+function rstVueloTxt(n){
+  var s = String(n == null ? '' : n).trim();
+  if (!s) return '?';
+  return /^\d/.test(s) ? 'VY' + s : s;
+}
+window.rstVueloTxt = rstVueloTxt;
 
 function rstOrdenaTramos(legs){
   var L = (legs || []).slice();
@@ -71433,6 +71447,37 @@ document.addEventListener('DOMContentLoaded', function(){
       if(!Array.isArray(arr)) arr=[];
       arr.push(r); if(arr.length>80) arr=arr.slice(-80);
       localStorage.setItem(_AUD_LOG_K, JSON.stringify(arr));
+      if(_AUD_MALO[r.e]) _audSubeProgramar(r.e);
+    }catch(e){}
+  }
+  /* ── La caja negra SUBE SOLA (27-nov-2026) ─────────────────────────────────
+     «Se corta de nuevo» llegó sin reporte, y la caja negra vive en el aparato: sin
+     ella no se diagnostica, se adivina. Cuando el audio se para SIN que nadie lo
+     pida, se espera 25 s —para llevarse también lo que hizo el vigía después— y se
+     manda a /api/aria/audio-log. Sólo en beta, como mucho una vez cada 3 min, y sin
+     texto del briefing: sólo los eventos del <audio>. */
+  var _AUD_MALO={ 'pausa-ajena':1, 'play-rechazado':1, 'rinde':1, 'rinde-quieto':1, 'error':1, 'atascado':1, 'vuelve-visible-parado':1, 'empuja#1':1 };
+  var _audSubeT=null, _audSubeUlt=0, _audSubeMot='';
+  function _audSubeProgramar(mot){
+    try{ var v=window.__PILOTOS_VERSION__||{}; if(v.channel!=='beta') return; }catch(e){ return; }
+    if(_audSubeT) return; if(Date.now()-_audSubeUlt<180000) return;
+    _audSubeMot=mot; _audSubeT=setTimeout(_audSube, 25000);
+  }
+  function _audSube(){
+    _audSubeT=null; _audSubeUlt=Date.now();
+    try{
+      var tk=token(); if(!tk) return;
+      var log=[]; try{ log=JSON.parse(localStorage.getItem(_AUD_LOG_K)||'[]')||[]; }catch(e){}
+      var sa=false; try{ sa=(navigator.standalone===true)||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches); }catch(e){}
+      var ex={ total:+(total||0).toFixed(1), rate:RATE, vol:VOL, micVivo:!!_micVivo(vStream), standalone:sa,
+               playing:!!playing, paused:!!paused, userPaused:!!_userPaused, montado:!!_ariaMounted,
+               blobMB:(_briefBlob&&_briefBlob.size)?+(_briefBlob.size/1048576).toFixed(1):null };
+      var body=JSON.stringify({ motivo:_audSubeMot, v:((window.__PILOTOS_VERSION__||{}).version||''), extra:ex, log:log.slice(-80) });
+      var ors=[location.origin]; if(BACKEND && BACKEND.indexOf(location.origin)!==0) ors.push(BACKEND);
+      (function prueba(i){ if(i>=ors.length) return;
+        fetch(ors[i]+'/api/aria/audio-log',{ method:'POST', keepalive:true, headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk}, body:body })
+          .then(function(r){ if(!r.ok) prueba(i+1); }).catch(function(){ prueba(i+1); });
+      })(0);
     }catch(e){}
   }
   try{ window.__ariaAudLog=_audLog; }catch(e){}
@@ -72561,6 +72606,9 @@ document.addEventListener('DOMContentLoaded', function(){
           '<button type="button" id="ar-regen" class="ar2-act" disabled>'+V2S.redo+'<span>'+(en?'Regenerate briefing':'Generar de nuevo')+'</span></button>'+
           '<div class="ar2-acts2"><button type="button" class="ar2-act" data-x="text">'+V2S.doc+'<span>'+(en?'Briefing text':'Ver el texto')+'</span></button>'+
           '<button type="button" id="ar-reset" class="ar2-act">'+V2S.trash+'<span>'+(en?'Reset chat':'Reiniciar charla')+'</span></button></div>'+
+          /* 🧪 Banco de pruebas de audio (audiotest.html), sólo en beta. Estaba en los ajustes
+             viejos y el rediseño de ARIA v2 (Beta.1141) se lo llevó sin sustituirlo. */
+          (((window.__PILOTOS_VERSION__||{}).channel==='beta')?'<button type="button" id="ar-audiotest" class="ar2-act">'+V2S.speed+'<span>'+(en?'🧪 Audio test (beta)':'🧪 Test de audio (beta)')+'</span></button>':'')+
         '</div>'+
       '</div>'+
       '<div id="ar-thread" class="ar2">'+
@@ -72673,6 +72721,11 @@ document.addEventListener('DOMContentLoaded', function(){
     var rgn=q('#ar-regen'); if(rgn)rgn.onclick=function(){ var st=q('#ar-set'); if(st)st.style.display='none'; _v2min=false; _V2='play'; _autoPlayNext=true; generate(); _v2Sync(); };
     var stc=q('#ar-setclose'); if(stc)stc.onclick=function(){ var st=q('#ar-set'); if(st)st.style.display='none'; };
     var rst=q('#ar-reset'); if(rst)rst.onclick=function(){ resetAria(); _v2ask=false; _V2='home'; _v2Sync(); };
+    var atb=q('#ar-audiotest'); if(atb)atb.onclick=function(){ try{ _pauseKeep(); }catch(e){} try{ killAudioCtx(); }catch(e){}
+      var en=(CUR.lang==='en'); var aov=document.createElement('div'); aov.id='ar-atest-ov';
+      aov.style.cssText='position:fixed;inset:0;z-index:99999;background:#060d14;display:flex;flex-direction:column';
+      aov.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));border-bottom:1px solid rgba(255,255,255,.12);flex-shrink:0"><span style="font-size:11px;font-weight:800;letter-spacing:.5px;color:#0aa3c7">'+(en?'AUDIO TEST · INSIDE THE APP':'TEST DE AUDIO · DENTRO DE LA APP')+'</span><button id="ar-atest-x" aria-label="'+(en?'Close':'Cerrar')+'" style="margin-left:auto;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0d1a26;color:#fff;font-size:16px">✕</button></div><iframe src="audiotest.html?in=app" allow="microphone; autoplay" style="flex:1;border:0;width:100%;background:#060d14"></iframe>';
+      document.body.appendChild(aov); aov.querySelector('#ar-atest-x').onclick=function(){ aov.remove(); }; };
     var act=q('#ar-act'); if(act)act.onclick=function(){ if(vSpeaking){ stopSpeak(); vStop(); return; } vStart(); };
     var amic=q('#ar-automic'); if(amic){ amic.checked=!!CUR.autoMic; amic.onchange=function(){ CUR.autoMic=amic.checked; saveCfg('autoMic', amic.checked?'1':'0'); }; }
     var bar=q('#ar-bar'); if(bar)bar.onclick=function(ev){ if(!audios.length||!total)return; var r=bar.getBoundingClientRect(); seekToPlay(Math.max(0,Math.min(1,(ev.clientX-r.left)/r.width))*total); };
