@@ -185,9 +185,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1330">
+  <meta name="version" content="Estable.1333">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1330","builtAt":"2026-11-29T19:22:18Z","commit":"bc28d2e5","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1333","builtAt":"2026-11-29T21:43:30Z","commit":"519605d6","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -56782,7 +56782,7 @@ function ecHusoDudoso(payload){
 /* Un vuelo del propio roster para preguntar con un ejemplo concreto: «tu VY6500
    BCN→NAP sale a las 07:18» se contesta sin pensar; «¿en qué huso ves eCrews?» no. */
 function _ecHusoEjemplo(payload){
-  var evs = (payload && payload.SchedulerEvents) || [], ej = null, fuera = null;
+  var evs = (payload && payload.SchedulerEvents) || [], ej = null, fuera = null, enBase = null;
   var base = (function(){ try { return localStorage.getItem('pilotOS_home_base') || 'BCN'; } catch(e){ return 'BCN'; } })();
   evs.forEach(function(ev){
     var m = String(ev && ev.details || '').match(/^\s*(\*?[A-Z0-9]+)\s+-\s+\*?([A-Z]{3})\s+\(\s*[AES]?(\d{2})(\d{2})\)\s*-\s*\*?([A-Z]{3})/m);
@@ -56793,9 +56793,28 @@ function _ecHusoEjemplo(payload){
     /* Preferido: uno que NO salga de la base. Saliendo de casa, la hora de base y
        la del aeropuerto son la misma y el ejemplo no distingue nada. */
     if (c.dep !== base && (!fuera || d > fuera.d)) fuera = c;
+    if (c.dep === base && (!enBase || d > enBase.d)) enBase = c;
   });
+  if (enBase) { var r = fuera || ej; r.enBase = enBase; return r; }
   return fuera || ej;
 }
+/* Minutos que hay que SUMAR a una hora UTC para tener la de `iata` ese día. */
+function _ecOffsetApt(iata, fecha, hhmm){
+  try {
+    var tz = (window.NGasto && NGasto.tzFor) ? NGasto.tzFor(iata) : 'Europe/Madrid';
+    var t = Date.parse(fecha + 'T' + hhmm + ':00Z');
+    var p = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(t)).reduce(function(o, x){ o[x.type] = x.value; return o; }, {});
+    var loc = (+p.hour) * 60 + (+p.minute), utc = (+hhmm.slice(0,2)) * 60 + (+hhmm.slice(3));
+    var d = loc - utc; if (d > 720) d -= 1440; if (d < -720) d += 1440;
+    return d;
+  } catch(e){ return null; }
+}
+function _ecMasMin(hhmm, m){
+  var t = ((((+hhmm.slice(0,2)) * 60 + (+hhmm.slice(3)) + m) % 1440) + 1440) % 1440;
+  return String(Math.floor(t/60)).padStart(2,'0') + ':' + String(t%60).padStart(2,'0');
+}
+window._ecOffsetApt = _ecOffsetApt;
 /* Mientras la pregunta esté sin contestar, la lista de meses se apaga: estaba
    igual de encendida que siempre y el piloto iba directo a ella, se comía el
    aviso y no entendía por qué no importaba. Pulsable se queda —el toque lleva
@@ -56821,6 +56840,42 @@ function ecPintaHuso(sub, payload){
         + '<span class="ec-huso-os">' + sub2 + '</span>'
         + '</button>';
     };
+    /* ★ LA PREGUNTA QUE SÍ SE PUEDE CONTESTAR (29-nov-2026). Un vuelo suyo que sale
+       de su base y DOS horas de salida: la que sería si eCrews nos lo ha dado en UTC
+       y la que sería si nos lo ha dado en hora local. El piloto sabe a qué hora sale
+       su vuelo; no sabe —ni puede saber— qué ve el navegador de nuestro servidor. */
+    var eb = ej && ej.enBase;
+    var offB = eb ? _ecOffsetApt(eb.dep, eb.d, eb.hora) : null;
+    /* Con un CHOQUE entre la respuesta guardada y las horas (la simetría dice «cada
+       aeropuerto»), se queda la pregunta de tres con su motivo: ahí lo que hay que
+       separar es base contra aeropuerto, y la hora de una salida desde la base no lo
+       separa. */
+    if (eb && offB && !ecHusoContradice(payload)) {
+      var hUtc = _ecMasMin(eb.hora, offB);    // si llegó en UTC, ésta es la hora de salida
+      var bt = function(v, hora){
+        return '<button type="button" class="ec-huso-opt" onclick="ecSetTimesIn(\''+v+'\')">'
+          + '<span class="ec-huso-ot" translate="no">' + hora + '</span>'
+          + '<span class="ec-huso-os"><span data-i18n-en="local time in">hora local de</span> <span translate="no">' + eb.dep + '</span></span>'
+          + '</button>';
+      };
+      /* El orden de las dos se fija por la hora, no por el modo: así no se insinúa cuál es. */
+      var ops = [['utc', hUtc], ['base', eb.hora]].sort(function(a, b){ return a[1] < b[1] ? -1 : 1; });
+      sub.innerHTML = '✅ Roster capturado.'
+        + '<div class="ec-huso">'
+        +   '<div class="ec-huso-h" id="ec-huso-q"><span class="ec-paso" data-i18n-en="STEP 1">PASO 1</span>'
+        +     '<span data-i18n-en="What time does this flight depart?">¿A qué hora sale este vuelo?</span></div>'
+        +   '<div class="ec-huso-ej">'
+        +     '<div class="ec-huso-ejf" translate="no">' + eb.fn + ' · ' + eb.dep + '→' + eb.arr + ' · ' + eb.d.slice(8,10) + '/' + eb.d.slice(5,7) + '</div>'
+        +   '</div>'
+        +   ops.map(function(o){ return bt(o[0], o[1]); }).join('')
+        +   '<div class="ec-huso-ayuda" style="display:block" data-i18n-en="The time on your ticket or on the airport board. With it we know how eCrews is sending us your roster.">'
+        +     'La hora de salida de tu vuelo, la que pone el aeropuerto. Con eso sabemos cómo nos manda eCrews tu roster.'
+        +   '</div>'
+        + '</div>';
+      sub.classList.remove('ec-sub-warn');
+      _ecHusoEspera(true);
+      return;
+    }
     sub.innerHTML = '✅ Roster capturado.'
       + '<div class="ec-huso">'
       +   '<div class="ec-huso-h" id="ec-huso-q"><span class="ec-paso" data-i18n-en="STEP 1">PASO 1</span>'
@@ -56835,12 +56890,13 @@ function ecPintaHuso(sub, payload){
          propia base, «hora de base» y «hora del aeropuerto» son la MISMA hora y
          las dos respuestas dirían lo mismo. Lo que distingue es la consecuencia,
          y eso va debajo de cada una, en una línea. */
-      + opt('utc',   '<span data-i18n-en="UTC (Z)">UTC (Z)</span>',
+      /* SÓLO DOS (29-nov-2026, criterio del piloto): zulú o local. «Hora de base» y
+         «hora de cada aeropuerto» eran dos respuestas que el piloto no sabía separar;
+         'base' + la sonda de simetría ya las separa sola (ecTimesInModo). */
+      + opt('utc',   '<span data-i18n-en="Zulu (UTC)">Zulú (UTC)</span>',
                      '<span data-i18n-en="The flight plan one">La del plan de vuelo</span>')
-      + opt('base',  '<span data-i18n-en="My base time">Hora de mi base</span><span translate="no"> (' + base + ')</span>',
-                     '<span data-i18n-en="Always your base clock">Siempre el reloj de tu base</span>')
-      + opt('local', '<span data-i18n-en="Each airport\'s local time">Hora de cada aeropuerto</span>',
-                     '<span data-i18n-en="It changes with the country">Cambia con el país</span>')
+      + opt('base',  '<span data-i18n-en="Local time">Hora local</span>',
+                     '<span data-i18n-en="The airport clock">La del reloj del aeropuerto</span>')
       + (ecHusoContradice(payload)
         /* Una sola frase en UN nodo de texto, como antes: el diccionario inglés
            tiene la frase ENTERA («⚠ eCrews dice que… Dinos cuál es la buena.»)
@@ -56871,13 +56927,19 @@ function ecPintaHuso(sub, payload){
   var pisada = (mandaLeido && man && man !== modo)
     ? '<br><span class="ec-sub-fine">Tenías guardado «' + EC_HUSO_NOMBRE[man] + '»; manda lo que eCrews dice que nos ha dado.</span>'
     : '';
+  /* Lo que el piloto VA A VER, no lo que hace la app por dentro. Antes decía «Se
+     convierten a UTC al importar», y quien acababa de elegir «hora de mi base» leía
+     «me lo importa en zulú» (29-nov-2026). Se guardan en zulú, sí, pero se PINTAN
+     con «Horas del roster»: eso es lo que hay que decir. */
+  var _verLT = (typeof window.pilotosHusoLocal === 'function') && window.pilotosHusoLocal();
+  var verTxt = _verLT
+    ? '<span data-i18n-en="In your roster you\'ll see them in local time (change it in My profile).">En tu roster las verás en <b>hora local</b> (se cambia en Mi perfil).</span>'
+    : '<span data-i18n-en="In your roster you\'ll see them in Zulu (change it in My profile).">En tu roster las verás en <b>zulú</b> (se cambia en Mi perfil).</span>';
   var txt = modo === 'local'
-    ? '🕑 eCrews te está dando las horas en <b>hora local de estación</b> ('+comoLoSe+'). '+
-      'Se convierten a UTC al importar.'
+    ? '🕑 eCrews te está dando las horas en <b>hora local de estación</b> ('+comoLoSe+'). '+verTxt
     : modo === 'base'
-    ? '🕑 eCrews te está dando las horas en <b>hora de tu base</b> ('+comoLoSe+'). '+
-      'Se convierten a UTC al importar.'
-    : '🕑 Horas en <b>UTC</b> ('+comoLoSe+').';
+    ? '🕑 eCrews te está dando las horas en <b>hora de tu base</b> ('+comoLoSe+'). '+verTxt
+    : '🕑 Horas en <b>UTC</b> ('+comoLoSe+'). '+verTxt;
   sub.innerHTML = '✅ Roster capturado. ¿Qué mes importar?<br>' + txt +
     ' <span class="ec-sub-link" onclick="ecHusoCambiar()">cambiar</span>' + pisada;
   /* ⚠ NUNCA `sub.style.color`: borrarlo se llevaba por delante el color del
@@ -57543,15 +57605,32 @@ var K_EC_TZ_LOGBOOK = 'pilotos_ecrews_huso_logbook';  // huso ya demostrado con 
 var K_EC_TZ_FORZADO = 'pilotos_ecrews_huso_forzado';  // el piloto lo cambió viendo la prueba
 /* Lo contestado viaja en el PERFIL (`ecHuso`) además de en este aparato: si no,
    el piloto tendría que contestar la pregunta del huso en cada móvil. */
+/* ⚠⚠ La pregunta vieja («¿en qué hora ves eCrews?») no se podía acertar: el piloto
+   contesta lo que ve en SU eCrews y lo que nos llega es lo que ve el navegador del
+   servidor, que puede ser otra cosa. Medido el 29-nov-2026 con Álvaro: contestó «hora
+   de mi base», eCrews nos dio UTC (VY1202 a las 06:20, sale a las 07:20 de Barcelona)
+   y TODO su roster entró una hora antes — firmas incluidas. Así que una respuesta
+   'base'/'local' dada a esa pregunta ya no manda: se vuelve a preguntar con la nueva,
+   que pregunta la hora a la que SALE un vuelo suyo, que eso sí lo sabe. 'utc' se
+   queda: con esa respuesta las horas no se tocan. */
+var K_EC_TZ_V = 'pilotos_ecrews_timesin_v';
 function ecTimesInManual(){
   var v = '';
   try { v = localStorage.getItem(K_EC_TZ) || ''; } catch(e){}
   if (!v) { try { if (window.ppGet) v = ppGet('ecHuso', '') || ''; } catch(e){} }
+  /* (Inline y con la clave escrita: los bancos extraen esta función sola.) */
+  if (v === 'base' || v === 'local') {
+    var nueva = false;
+    try { nueva = localStorage.getItem('pilotos_ecrews_timesin_v') === '2'; } catch(e){}
+    if (!nueva) { try { nueva = !!(window.ppGet && ppGet('ecHusoV', '') === '2'); } catch(e){} }
+    if (!nueva) return '';
+  }
   return v;
 }
 window.ecSetTimesIn = function(modo){        // 'local' | 'base' | 'utc' | '' (=automático)
   try { modo ? localStorage.setItem(K_EC_TZ, modo) : localStorage.removeItem(K_EC_TZ); } catch(e){}
-  try { if (window.PilotProfile && PilotProfile.save) PilotProfile.save({ ecHuso: modo || '' }); } catch(e){}
+  try { modo ? localStorage.setItem(K_EC_TZ_V, '2') : localStorage.removeItem(K_EC_TZ_V); } catch(e){}
+  try { if (window.PilotProfile && PilotProfile.save) PilotProfile.save({ ecHuso: modo || '', ecHusoV: modo ? '2' : '' }); } catch(e){}
   /* Sólo si vino de «cambiar», con la prueba del logbook a la vista: el piloto
      siempre puede corregirnos, y esa corrección no se la vuelve a pisar la sonda. */
   try {
@@ -57559,6 +57638,9 @@ window.ecSetTimesIn = function(modo){        // 'local' | 'base' | 'utc' | '' (=
     else if (!modo) localStorage.removeItem(K_EC_TZ_FORZADO);
     if (window._ecHusoCambioManual) localStorage.removeItem(K_EC_TZ_LOGBOOK);
   } catch(e){}
+  /* (Beta.1331 ponía aquí también la VISTA del roster. Se quita: esta respuesta dice
+     en qué hora llegan los datos, no cómo quiere verlos el piloto, y con la pregunta
+     nueva quien contesta «UTC» puede querer verlo en local.) */
   window._ecHusoPregunta = false;
   window._ecHusoConfirmado = modo || '';     // contestado en esta sesión: no se le vuelve a discutir
   if (typeof ecRenderMonths === 'function') { try { ecRenderMonths(); } catch(e){} }
@@ -57687,6 +57769,7 @@ function ecHusoProbado(payload){
   return modo === 'local' && _ecSondaSimetria(payload.SchedulerEvents || payload.events) === 'local';
 }
 try { window.ecHusoContradice = ecHusoContradice; window.ecHusoProbado = ecHusoProbado; } catch(e){}
+try { window.ecTimesInModo = ecTimesInModo; window.ecTimesInManual = ecTimesInManual; } catch(e){}   // los bancos de la pregunta del huso
 /* ★★ SONDA DEL LOGBOOK (Marc N., 21-nov-2026) — la única que distingue UTC de hora
    de base. Cuando el proxy no puede leer el selector («capturando en DESCONOCIDO»)
    se pregunta al piloto; él ve eCrews en la hora de su base y contesta «hora de mi
@@ -57749,7 +57832,8 @@ function ecHusoLogbook(payload){
       localStorage.setItem(K_EC_TZ_LOGBOOK, vivo);
       if(man !== vivo){
         localStorage.setItem(K_EC_TZ, vivo);
-        try { if (window.PilotProfile && PilotProfile.save) PilotProfile.save({ ecHuso: vivo }); } catch(e){}
+        localStorage.setItem('pilotos_ecrews_timesin_v', '2');   // demostrado con su logbook: vale como respuesta buena
+        try { if (window.PilotProfile && PilotProfile.save) PilotProfile.save({ ecHuso: vivo, ecHusoV: '2' }); } catch(e){}
       }
       return vivo;
     }
@@ -57780,8 +57864,11 @@ function ecTimesInModo(payload){
      para lo que nació— y también cuando la da EN ESTA SESIÓN sabiendo lo que
      leímos (`_ecHusoConfirmado`): la lectura puede fallar y nadie puede quedarse
      sin poder corregirnos. */
-  if(man && window._ecHusoConfirmado === man) return man;
   var evs = payload && (payload.SchedulerEvents || payload.events);
+  /* La pregunta nueva sólo separa UTC de hora local con un vuelo que sale de la base,
+     donde base y aeropuerto son la misma hora: la simetría dice cuál de las dos. */
+  if(man === 'base' && evs && _ecSondaSimetria(evs) === 'local') return 'local';
+  if(man && window._ecHusoConfirmado === man) return man;
   if(ti === 'LOCAL') return 'local';
   /* ⚠ Y aquí la FÍSICA por delante del selector, que es el único hueco que abre
      lo de arriba: el proxy pone eCrews en UTC y espera 1,5 s a que repinte. Si no
@@ -59142,8 +59229,11 @@ function _ecHandleData(payload){
           html += '<span style="font-family:\'Space Mono\',monospace;font-size:12px;font-weight:600;color:#F0FFFE">'+e.dep+' › '+e.arr+'</span>';
           html += '<span style="font-family:\'Space Mono\',monospace;font-size:10px;color:rgba(248,250,252,.35)">'+(e.flightNum||'')+(window.isPosLeg(e)?' ·POS':'')+'</span>';
           html += '</div>';
-          var _fStd = e.std_actual ? '(A)'+e.std_actual : (e.std_estimated ? '(E)'+e.std_estimated : (e.std||'?'));
-          var _fSta = e.sta_actual ? '(A)'+e.sta_actual : (e.sta_estimated ? '(E)'+e.sta_estimated : (e.sta||'?'));
+          /* En la MISMA hora que el roster (antes, siempre zulú y sin decirlo). */
+          var _fv = function(t){ return (t && typeof rstFormatTime === 'function') ? rstFormatTime(String(t).slice(0,5)) : (t||'?'); };
+          var _fStd = e.std_actual ? '(A)'+_fv(e.std_actual) : (e.std_estimated ? '(E)'+_fv(e.std_estimated) : _fv(e.std));
+          var _fSta = (e.sta_actual ? '(A)'+_fv(e.sta_actual) : (e.sta_estimated ? '(E)'+_fv(e.sta_estimated) : _fv(e.sta)))
+                    + (window.pilotosHusoLocal && window.pilotosHusoLocal() ? ' LT' : ' Z');
           html += '<span style="font-family:\'Space Mono\',monospace;font-size:10px;color:rgba(8,145,178,.7)">'+_fStd+' → '+_fSta+'</span>';
         } else {
           // Actividad NO-vuelo: pastilla con color por código/tipo + horas.

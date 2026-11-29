@@ -46,6 +46,9 @@
        Lo contesta una vez en el importador cuando el proxy no puede leer su ajuste
        (#ZN22A) y viaja aquí para no preguntarlo en cada aparato. */
     ecHuso: '',
+    /* '2' = `ecHuso` contestado con la pregunta nueva (la hora de salida de un vuelo).
+       Una respuesta 'base'/'local' sin esto es de la pregunta vieja y no manda. */
+    ecHusoV: '',
     /* CARGOS en la compañía: TRI · TRE · LSC · GRI, varios a la vez. De aquí sale
        el rol que se PRESELECCIONA al traerse una sesión de simulador del roster:
        hasta tenerlo, un TRI/TRE que IMPARTE cobraba sus simuladores como ALUMNO
