@@ -115,7 +115,7 @@ var COD_RESERVA   = ['SBY','STBY','HSBY','XSBY','ZSBY','TSBY','RSBY','ESBY','OSB
                      '4SBY','5SBY','8SBY','NBY1','NBY2','NBY3','NBY4','NBY5','CSBY',
                      'SBYS','SBYM','SBYK','SBYA','SB21','D5BY','CHBY','HS21','2HBY',
                      '3HBY','2CHY','3CHY','AA','AAI'];
-var COD_PERSONAL  = ['SICK','SIND','MED','ASEP','PERM','LIC','MAT','PAT','HOSP',
+var COD_PERSONAL  = ['SICK','SIND','MED','ASEP','PERM','LIC','MAT','PAT','PPA','HOSP',
                      'VAC','RVAC','PVAC','VAI','PVAI','RVAI','VICC'];
 /* Forzoso del Art. 12.6: cambio de servicio EN EJECUCIÓN. Es un dato del roster,
    no una deducción — por eso el descarte que provoca no es rebatible. */

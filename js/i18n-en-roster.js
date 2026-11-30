@@ -395,6 +395,7 @@
     "día(s) están en una sola de las dos fotos y no se cuentan.": "day(s) appear in only one of the two snapshots and aren't counted.",
     "días con actividad": "duty days",
     "Días de lactancia": "Breastfeeding days",
+    "Permiso parental": "Parental leave",
     "Días libres tocados": "Days off affected",
     "Días tocados": "Days changed",
     "Discreción del comandante +2 h": "Commander's discretion +2 h",

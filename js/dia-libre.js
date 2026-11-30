@@ -139,7 +139,7 @@ var COD_DIA_LIBRE = ['OFF','AOFF','SOFF','NOFF','ROFF','VOFF','>OFF','REST','XSO
    médico. */
 var COD_NO_LIBRE   = ['F','F2','FR','FR2','HFR','RF','DS','EF','MEOF',
                       // Permisos y situaciones personales: no son días libres.
-                      'MAT','PAT','BOD','LAC','EMB','MUD','PER','RPER','FALT',
+                      'MAT','PAT','PPA','BOD','LAC','EMB','MUD','PER','RPER','FALT',
                       'INC','SICK','SIND','MED','ASEP','PERM','LIC','HOSP','HIGH'];
 // Vacaciones y sus variantes. NO entran bajas ni permisos: no son días libres.
 var COD_VACACIONES = ['VAC','RVAC','PVAC','VAI','PVAI','RVAI','VICC'];

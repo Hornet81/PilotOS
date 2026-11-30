@@ -39,6 +39,12 @@
   var ERRORES = [];
   var RANGO = null;       // 'CPT' | 'FO' según la ficha de eCrews (manda sobre la deducción local)
   var ULTIMA = null;      // último tramo/mes pedido, para el botón de reintentar
+  /* Lo que se pidió cuando eCrews contestó NEEDS_LOGIN: tras entrar se vuelve a
+     pedir. ⚠ Tiene que estar DECLARADA (#XX45O): en modo estricto `PENDIENTE = …`
+     sin `var` lanza ReferenceError, el `catch` del fetch lo pintaba como «No se
+     pudo leer eCrews · PENDIENTE is not defined» y el botón de conectar no salía
+     NUNCA — sin sesión guardada no había forma de entrar desde aquí. */
+  var PENDIENTE = null;
   var ABORT = null;       // AbortController de la petición en curso
   var CARGANDO = false;   // hay una importación andando (para avisar antes de cerrarla)
   var NOMBRE = '';        // apellido del piloto según la ficha de eCrews (respaldo)
@@ -557,7 +563,7 @@
           if (MI !== ABORT) return;
           // Un login caducado o un eCrews que no contesta paran la cadena: seguir con
           // el mes siguiente sería gastar otro minuto para el mismo final.
-          if (res.j && res.j.status === 'NEEDS_LOGIN') { CARGANDO = false; return necesitaLogin(); }
+          if (res.j && res.j.status === 'NEEDS_LOGIN') { CARGANDO = false; return necesitaLogin(q); }
           if (res.j && res.j.status === 'ECREWS_NO_RESPONDE') {
             CARGANDO = false;
             return error('eCrews no ha contestado a tiempo. Tu sesión sigue activa: vuelve a intentarlo.');

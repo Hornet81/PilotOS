@@ -185,9 +185,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1333">
+  <meta name="version" content="Estable.1342">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1333","builtAt":"2026-11-29T21:43:30Z","commit":"519605d6","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1342","builtAt":"2026-11-30T16:30:42Z","commit":"f96b4e05","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -11335,6 +11335,19 @@ if('serviceWorker' in navigator){
       .then(function(reg){
         window.__swReg = reg;
         console.log('[SW] Registered, scope:', reg.scope);
+        /* AL ARRANCAR, una versión nueva en espera se activa SOLA (30-nov-2026).
+           El HTML va por red (sale el número nuevo) pero los .js salen del caché del
+           SW ACTIVO, el viejo: la app decía Beta.N con los scripts de antes (los
+           vídeos de Fatiga no salían ni en el aviso ni en la guía). Recargar al
+           abrir no saca a nadie de ninguna pantalla; a mitad de uso sigue mandando
+           el botón «Actualizar». */
+        var _arranque = Date.now();
+        var _activaSiArranque = function(w){
+          if(!w || !navigator.serviceWorker.controller) return false;
+          if(Date.now() - _arranque > 12000) return false;
+          try { w.postMessage({ type: 'SKIP_WAITING' }); return true; } catch(e){ return false; }
+        };
+        if(reg.waiting && _activaSiArranque(reg.waiting)) return;
         // Si ya hay un SW esperando, hay actualización lista
         if(reg.waiting && navigator.serviceWorker.controller){
           window.__pilotosUpdateReady = true;
@@ -11346,6 +11359,7 @@ if('serviceWorker' in navigator){
           if(!nw) return;
           nw.addEventListener('statechange', function(){
             if(nw.state === 'installed' && navigator.serviceWorker.controller){
+              if(_activaSiArranque(nw)) return;
               window.__pilotosUpdateReady = true;
               if(typeof pilotosRefreshVersionTags === 'function') pilotosRefreshVersionTags();
             }
@@ -14975,9 +14989,11 @@ html.day #scr-oes .ot-act-item,html.day #scr-oes .ot-dg-panel{background:#0d1530
         <div id="pp-step1">
           <div class="pp-sheet-title">📄 Importar nómina <span class="pp-ai-badge">✦ IA</span></div>
           <div class="pp-sheet-sub">Sube tu nómina (PDF o foto). La analizo con IA y te muestro lo que he extraído para que lo confirmes. No se guarda nada hasta que confirmes.</div>
-          <input type="file" id="pp-file-input" accept="application/pdf,image/*" style="display:none" onchange="ppOnFile(event)">
+          <input type="file" id="pp-file-input" accept="application/pdf,image/*" multiple style="display:none" onchange="ppOnFile(event)">
+          <div id="pp-fotos" style="display:none;margin-bottom:10px"></div>
           <button class="pp-btn" id="pp-upload-btn" onclick="ppPickFile()" style="width:100%">📂 Subir nómina (PDF o foto)</button>
-          <div id="pp-upload-hint" style="text-align:center;font-size:11px;color:rgba(255,255,255,.4);margin-top:8px">PDF de eCrews/AIMS o una foto de la nómina</div>
+          <button class="pp-btn" id="pp-analyze-btn" onclick="ppAnalyzeFotos()" style="width:100%;margin-top:8px;display:none"></button>
+          <div id="pp-upload-hint" style="text-align:center;font-size:11px;color:rgba(255,255,255,.4);margin-top:8px">PDF de eCrews/AIMS o fotos de la nómina (si ocupa varias, añade todas)</div>
           <div style="text-align:center;margin:14px 0 2px">
             <button onclick="ppToggleAdvanced()" style="background:none;border:none;color:rgba(245,158,11,.55);font-size:11px;cursor:pointer;text-decoration:underline;font-family:'Space Grotesk',sans-serif">modo avanzado (pegar JSON)</button>
           </div>
@@ -25011,6 +25027,7 @@ function ppOpenImport(){
   document.getElementById('pp-step2').style.display = 'none';
   var ta = document.getElementById('pp-json-input'); if (ta) ta.value = '';
   var adv = document.getElementById('pp-advanced'); if (adv) adv.style.display = 'none';
+  ppFotosClear();
   ppSetProcessing(false);
   if (m) m.classList.add('on');
 }
@@ -25036,10 +25053,65 @@ function ppGoReview(d){
 
 // ── Subir nómina (PDF/foto) → backend /payslip/analyze → revisión ──
 function ppPickFile(){ var i = document.getElementById('pp-file-input'); if (i) i.click(); }
+function ppT(s, v){ return (typeof window.t === 'function') ? window.t(s, v) : String(s).replace(/\{(\w+)\}/g, function(m, k){ return v && v[k] != null ? v[k] : m; }); }
+var PP_PROCESSING = false;
 function ppSetProcessing(on){
+  PP_PROCESSING = !!on;
   var b = document.getElementById('pp-upload-btn');
-  if (b){ b.disabled = on; b.innerHTML = on ? '<span class="pp-reloj">⏳</span> Analizando nómina… (~30s)' : '📂 Subir nómina (PDF o foto)'; }
+  var a = document.getElementById('pp-analyze-btn');
+  var n = PP_FOTOS.length;
+  if (on) {
+    var lbl = '<span class="pp-reloj">⏳</span> ' + ppT('Analizando nómina… (~30s)');
+    if (n > 1) { if (a) { a.disabled = true; a.innerHTML = lbl; } if (b) { b.disabled = true; b.style.display = 'none'; } }
+    else if (b) { b.disabled = true; b.innerHTML = lbl; }
+    return;
+  }
+  if (b) {
+    b.disabled = false; b.style.display = '';
+    b.className = n ? 'pp-btn-sec' : 'pp-btn';
+    b.innerHTML = n ? ppT('＋ Añadir otra foto de la nómina') : ppT('📂 Subir nómina (PDF o foto)');
+  }
+  if (a) {
+    a.disabled = false;
+    a.style.display = n ? '' : 'none';
+    a.innerHTML = n === 1 ? ppT('✦ Analizar nómina (1 foto)') : ppT('✦ Analizar nómina ({n} fotos)', { n: n });
+  }
 }
+
+// ── Nómina en varias fotos: se van juntando aquí y se mandan todas en UNA petición ──
+// Una nómina de Vueling en papel ocupa a menudo más de una foto (dos caras, o la hoja
+// larga en dos trozos). Mandarlas por separado serían dos nóminas a medias.
+var PP_FOTOS = [];            // [{ file, url }] en el orden en que se añaden
+var PP_MAX_FOTOS = 6;         // = PAYSLIP_MAX_IMAGES del backend
+function ppFotosClear(){
+  PP_FOTOS.forEach(function(f){ try { URL.revokeObjectURL(f.url); } catch(e){} });
+  PP_FOTOS = [];
+  ppRenderFotos();
+}
+function ppFotoRemove(i){
+  var f = PP_FOTOS.splice(i, 1)[0];
+  if (f) { try { URL.revokeObjectURL(f.url); } catch(e){} }
+  ppRenderFotos(); ppSetProcessing(false);
+}
+function ppRenderFotos(){
+  var box = document.getElementById('pp-fotos');
+  if (!box) return;
+  if (!PP_FOTOS.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  var h = '<div style="font-size:11px;color:rgba(255,255,255,.55);margin-bottom:6px">'
+        + ppT('Fotos de esta nómina, en orden:') + '</div>'
+        + '<div style="display:flex;flex-wrap:wrap;gap:8px">';
+  PP_FOTOS.forEach(function(f, i){
+    h += '<div style="position:relative;width:64px;height:84px;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.18);background:#111">'
+       +   '<img src="' + f.url + '" alt="" style="width:100%;height:100%;object-fit:cover">'
+       +   '<span style="position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;border-radius:4px;padding:1px 5px;font-family:\'Space Mono\',monospace">' + (i + 1) + '</span>'
+       +   '<button onclick="ppFotoRemove(' + i + ')" aria-label="Quitar" style="position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:11px;border:none;background:rgba(0,0,0,.7);color:#fff;font-size:12px;line-height:22px;padding:0;cursor:pointer">✕</button>'
+       + '</div>';
+  });
+  h += '</div>';
+  box.innerHTML = h;
+}
+function ppIsPdf(file){ return /pdf$/i.test(file.type || '') || /\.pdf$/i.test(file.name || ''); }
 function ppFileToB64(file){
   return new Promise(function(res, rej){
     var r = new FileReader();
@@ -25049,35 +25121,91 @@ function ppFileToB64(file){
   });
 }
 async function ppOnFile(ev){
-  var file = ev.target.files && ev.target.files[0];
-  if (!file) return;
-  if (!isPro()) { showPlanToast('payslip'); ev.target.value=''; return; }   // solo Pro/Unlimited (consume IA)
-  var token = ''; try { token = lsGet('cafi_auth_token', ''); } catch(e) {}
-  if (!token) { showToast('Inicia sesión en CAFI primero'); ev.target.value=''; return; }
+  var files = Array.prototype.slice.call((ev.target.files) || []);
+  ev.target.value = '';                       // permite volver a elegir la misma foto
+  if (!files.length || PP_PROCESSING) return;
+  if (!isPro()) { showPlanToast('payslip'); return; }   // solo Pro/Unlimited (consume IA)
+  var pdfs = files.filter(ppIsPdf);
+  // PDF: va solo, como siempre (un PDF ya trae todas sus páginas).
+  if (pdfs.length) {
+    if (files.length > 1 || PP_FOTOS.length) { showToast(ppT('Sube un PDF solo, o bien una o varias fotos — no los dos a la vez'), 'warning'); return; }
+    var pf = pdfs[0];
+    var b64 = null;
+    try { b64 = await ppFileToB64(pf); } catch(e) { showToast('❌ ' + ppT('No se pudo leer el archivo')); return; }
+    await ppSendPayslip({ pdf_buffer: b64 }, pf.name, false);
+    return;
+  }
+  // Fotos: se juntan; el piloto añade las que falten y pulsa Analizar.
+  var hueco = PP_MAX_FOTOS - PP_FOTOS.length;
+  if (files.length > hueco) showToast(ppT('Máximo {n} fotos por nómina', { n: PP_MAX_FOTOS }), 'warning');
+  files.slice(0, Math.max(0, hueco)).forEach(function(f){
+    var url = ''; try { url = URL.createObjectURL(f); } catch(e){}
+    PP_FOTOS.push({ file: f, url: url });
+  });
+  ppRenderFotos();
+  ppSetProcessing(false);
+}
+
+async function ppAnalyzeFotos(){
+  if (!PP_FOTOS.length || PP_PROCESSING) return;
+  if (!isPro()) { showPlanToast('payslip'); return; }
   ppSetProcessing(true);
+  var imgs = [];
   try {
-    var b64 = await ppFileToB64(file);
-    var isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
-    var body = isPdf ? { pdf_buffer: b64 } : { image_base64: b64, media_type: file.type || 'image/jpeg' };
-    var r = await fetch(ldBackendUrl() + '/payslip/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify(body)
-    });
-    var d = await r.json();
+    // Misma reducción que el logbook por foto (2576 px, JPEG 0.92): la foto de un móvil
+    // pesa 3-6 MB y varias juntas pasaban el tope del cuerpo (20 MB) y el de la IA por imagen.
+    for (var i = 0; i < PP_FOTOS.length; i++) {
+      var f = PP_FOTOS[i].file, im;
+      if (typeof window.ldFotoLogbook === 'function') im = await window.ldFotoLogbook(f);
+      else im = { b64: await ppFileToB64(f), mt: f.type || 'image/jpeg' };
+      imgs.push({ base64: im.b64, media_type: im.mt || 'image/jpeg' });
+    }
+  } catch(e) { ppSetProcessing(false); showToast('❌ ' + ppT('No se pudo leer el archivo')); return; }
+  var names = PP_FOTOS.map(function(x){ return x.file.name; }).join(' + ');
+  // Una foto → el formato de siempre (lo entiende cualquier backend).
+  var body = imgs.length === 1 ? { image_base64: imgs[0].base64, media_type: imgs[0].media_type } : { images: imgs };
+  var ok = await ppSendPayslip(body, names, imgs.length > 1, true);
+  if (ok) { ppFotosClear(); ppSetProcessing(false); }
+}
+
+// Devuelve true si llegó a la revisión.
+async function ppSendPayslip(body, fileName, multi, yaProcesando){
+  var token = ''; try { token = lsGet('cafi_auth_token', ''); } catch(e) {}
+  if (!token) { showToast('Inicia sesión en CAFI primero'); if (yaProcesando) ppSetProcessing(false); return false; }
+  if (!yaProcesando) ppSetProcessing(true);
+  // Varias fotos es una vía NUEVA del backend. La app de beta llama por defecto a
+  // producción (ver CLAUDE.md, «beta llama a producción»), que hasta promocionar no la
+  // conoce y contesta 400 «Falta el PDF o la foto» ANTES de gastar cupo. En ese caso se
+  // repite contra el origen que sirve la página (en beta, el backend de beta).
+  var bases = [ldBackendUrl()];
+  if (multi) { try { if (location.origin && /^https?:/.test(location.origin) && bases.indexOf(location.origin) < 0) bases.push(location.origin); } catch(e){} }
+  var payload = JSON.stringify(body);
+  try {
+    var r = null, d = null;
+    for (var k = 0; k < bases.length; k++) {
+      r = await fetch(bases[k] + '/payslip/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: payload
+      });
+      try { d = await r.json(); } catch(_j) { d = {}; }
+      var otroIntento = multi && k < bases.length - 1 && (r.status === 404 || (r.status === 400 && /Falta el PDF/.test(String(d.error || ''))));
+      if (!otroIntento) break;
+    }
     if (r.status === 403 && d.error === 'plan_limit') {
       if (d.message) showToast('🔒 ' + d.message, 'warning'); else showPlanToast('payslip');
-      return;
+      return false;
     }
     if (!r.ok) throw new Error(d.error || d.message || 'Error del servidor');
     // Nombre y fecha del archivo: el paso 1 de Auditoría dice CUÁL está adjuntada.
-    try { d.source = Object.assign({}, d.source || {}, { fileName: file.name, uploadedAt: new Date().toISOString() }); } catch(_e){}
+    try { d.source = Object.assign({}, d.source || {}, { fileName: fileName, uploadedAt: new Date().toISOString() }); } catch(_e){}
     ppGoReview(d);
+    return true;
   } catch(err) {
     showToast('❌ ' + err.message);
+    return false;
   } finally {
     ppSetProcessing(false);
-    ev.target.value = '';
   }
 }
 
@@ -48977,6 +49105,10 @@ function rstRenderCalendar(){
     FOS:  { bg:'#4d7ea8', bd:'#3d6789', tx:'#FFFFFF', gl:'rgba(77,126,168,.5)', emoji:'🎓', desc:'FOS · Flight Operations (clase teórica)' },
     // ELAT = Días de Lactancia (permiso). Color lila propio + icono de biberón.
     ELAT: { bg:'#c79bd6', bd:'#a878bd', tx:'#FFFFFF', gl:'rgba(199,155,214,.5)', desc:'Días de lactancia' },
+    /* PPA = Permiso parental: las 8 semanas por hijo de la directiva europea (Ezequiel,
+       30-nov-2026). Es un permiso por hijos como la lactancia: mismo lila y mismo biberón.
+       Sin esta entrada caía al turquesa de «Día libre» con la taza del descanso. */
+    PPA:  { bg:'#c79bd6', bd:'#a878bd', tx:'#FFFFFF', gl:'rgba(199,155,214,.5)', desc:'Permiso parental' },
     // Formación en tierra / e-learning (LM*, cursos, CBT…). NO es simulador → color
     // e icono propios (libro), distinto del gris+gamepad de EBT/EVA/SIM.
     TR:   { bg:'#0e8a8a', bd:'#0a6e6e', tx:'#FFFFFF', gl:'rgba(14,138,138,.5)', emoji:'📚', desc:'Formación en tierra' },
@@ -49213,7 +49345,7 @@ function rstRenderCalendar(){
   function rstIconoActividad(type, code, tx, bg, emo){
     var c = String(code || '').toUpperCase();
     return (c==='DS') ? _DSCHG_ICON('#FFFFFF')
-         : (c==='ELAT') ? _BOTTLE_ICON(tx)
+         : (c==='ELAT' || c==='PPA') ? _BOTTLE_ICON(tx)
          : (c==='REU' || c==='MTG' || c==='REUT') ? _MEET_ICON(tx, bg)
          : (c==='FOS' || c==='ART' || c==='TRT' || c==='VICC') ? _GRAD_ICON(tx)
          : (c==='OFIT') ? _OFFICE_ICON(tx)
@@ -58265,6 +58397,7 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
     'ELAT': {type:'off', code:'ELAT'},      // Días de lactancia (block) — lila + biberón
     'MAT':  {type:'off', code:'MAT'},       // Permiso maternidad
     'PAT':  {type:'off', code:'PAT'},       // Permiso paternidad
+    'PPA':  {type:'off', code:'PPA'},       // Permiso parental (8 semanas, directiva UE) — lila + biberón
     'MUD':  {type:'off', code:'OFF'},       // Permiso por mudanza
     'PER':  {type:'off', code:'OFF'},       // Permiso no retribuido
     'RPER': {type:'off', code:'OFF'},       // Permiso retribuido
@@ -73181,6 +73314,11 @@ document.addEventListener('DOMContentLoaded', function(){
          ~1,35 que multiplica la diferencia. */
       '#br-fab.br-sv{width:30px;height:30px;border-radius:9px}',
       '#br-fab.br-sv .br-dot{transform:translate(10px,-9px)}',
+      /* En las cabeceras de las demás pantallas: 32px, con aire a los lados. */
+      '#br-fab.br-hd{width:32px;height:32px;margin:0 8px 0 6px}',
+      /* El .ih-right del Roster (mes + UTC) no cabe en sus 60px y se derramaba
+         hacia la izquierda, encima del botón: que mida lo que lleva dentro. */
+      '#scr-roster .inner-header>.ih-right{width:auto;flex-shrink:0}',
       /* El logo del centro tiene que ceder esos 34px o empuja al engranaje fuera. */
       '#scr-home .dh-logo{min-width:0;flex-shrink:1}',
       '#br-fab.br-float{position:fixed;top:calc(9px + env(safe-area-inset-top,0px));right:14px;height:32px;padding:0 12px;border-radius:11px;box-shadow:0 6px 20px rgba(0,0,0,.5)}',
@@ -73308,8 +73446,21 @@ document.addEventListener('DOMContentLoaded', function(){
       if(fab.parentElement!==slot) slot.appendChild(fab);
       fab.className='br-inline br-sv';
     } else {
-      if(fab.parentElement!==document.body) document.body.appendChild(fab);
-      fab.className='br-float';
+      /* Resto de pantallas con cabecera (Swap, Roster, Pay Check, Fatiga…): el
+         MISMO círculo que en el Home, dentro de la cabecera, justo antes de sus
+         mandos de la derecha (30-nov-2026). Flotando arriba a la derecha tapaba la
+         turbina del Swap y los botones de la derecha de cada cabecera. Va como
+         HERMANO de .ih-right, no dentro: el Swap rehace .ih-right con innerHTML. */
+      var act = document.querySelector('.screen.active');
+      var hd = act && act.querySelector('.inner-header');
+      var der = hd && hd.querySelector(':scope > .ih-right');
+      if(hd && der){
+        if(fab.parentElement!==hd || fab.nextElementSibling!==der) hd.insertBefore(fab, der);
+        fab.className='br-inline br-hd';
+      } else {
+        if(fab.parentElement!==document.body) document.body.appendChild(fab);
+        fab.className='br-float';
+      }
     }
   }
 
@@ -73330,6 +73481,10 @@ document.addEventListener('DOMContentLoaded', function(){
         mo.observe(s, {attributes:true, attributeFilter:['class']});
       });
     }catch(_e){ /* sin observer el botón se queda flotando arriba: aceptable */ }
+    /* Una pantalla que rehace su cabecera (el Swap pinta la suya con innerHTML) se
+       lleva el botón: se vuelve a poner. Una comprobación por segundo, sin tocar
+       el DOM si ya está en su sitio. */
+    setInterval(function(){ if(!document.hidden && (!fab.isConnected || (fab.className==='br-float' && document.querySelector('.screen.active .inner-header > .ih-right')))) brPlace(); }, 1000);
 
     var ov = document.createElement('div'); ov.id='br-ov';
     ov.innerHTML =

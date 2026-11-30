@@ -54,6 +54,14 @@
       eps: [
         { f: 'paycheck-01', s: 54, t: 'Know your pay', es: 'Acumulado, nómina calculada, auditoría del recibo y gastos.', en: 'Accrued pay, your payslip worked out, the audit and expenses.' },
         { f: 'paycheck-02b', s: 50, t: 'Snap, send, get paid', es: 'Gastos: la foto del ticket, enviar al portal y seguir el pago.', en: 'Expenses: snap the receipt, send it to the portal and track the payment.' }
+      ] },
+    { k: 'fatigue', pant: 'fatigue', nom: 'Fatigue', g: ['#052E1E', '#0A4D33', '#0F7A4A'], ac: '#34D399',
+      ico: '<path d="M18 66A34 34 0 1 1 82 66"/><path d="M50 66L66 40"/><circle cx="50" cy="66" r="4" class="f"/><path d="M26 54h6M68 54h6M50 30v6"/>',
+      eps: [
+        { f: 'fatigue-01', s: 96, t: 'How alert will you be?', es: 'Qué calcula PilotOS con tu roster: horas despierto, reloj del cuerpo y sueño.', en: 'What PilotOS works out from your roster: hours awake, body clock and sleep.' },
+        { f: 'fatigue-02', s: 117, t: 'Reading Today', es: 'La vigilia de 2 a 14, los tres colores, el aterrizaje crítico y los motivos.', en: 'Alertness from 2 to 14, the three colours, the critical landing and the reasons.' },
+        { f: 'fatigue-03', s: 116, t: 'Your sleep', es: 'Cómo se estima tu sueño, tus datos de sueño y Apple Salud.', en: 'How your sleep is estimated, your sleep data and Apple Health.' },
+        { f: 'fatigue-04', s: 95, t: 'The Clock and the Week', es: 'El reloj de 24 h capa a capa y las jornadas a vigilar de la semana.', en: 'The 24-hour clock layer by layer and the duties to watch this week.' }
       ] }
   ];
   function serie(k) { for (var i = 0; i < SERIES.length; i++) if (SERIES[i].k === k || SERIES[i].pant === k) return SERIES[i]; return null; }
@@ -78,6 +86,11 @@
   /* ── Estilos ── una sola paleta: las dos capas son oscuras en los dos temas
      (igual que las tarjetas del Home), con su degradado de serie. */
   var CSS = '' +
+'.tut-ico{position:relative;display:inline-grid;place-items:center;width:26px;height:26px;margin-left:8px;padding:0;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:linear-gradient(135deg,var(--g1),var(--g2) 60%,var(--g3));box-shadow:0 2px 8px rgba(0,0,0,.25);vertical-align:middle;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent}' +
+'.tut-ico::before{content:"";position:absolute;inset:-9px}' +
+'.tut-ico svg{width:15px;height:15px;fill:#fff;margin-left:2px}' +
+'.tut-ico:active{transform:scale(.92)}' +
+'#sv-br-slot .tut-ico{width:30px;height:30px;margin:0 8px 0 0;border-radius:9px}' +
 '#tut-pop,#tut-hoja{position:fixed;inset:0;z-index:9200;display:none;font-family:"Space Grotesk",system-ui,sans-serif;color:#F8FAFC;-webkit-font-smoothing:antialiased}' +
 '#tut-pop.on,#tut-hoja.on{display:block}' +
 '.tut-velo{position:absolute;inset:0;background:rgba(3,8,20,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .3s}' +
@@ -229,11 +242,28 @@
   /* La Guía de uso (guide.html, en un iframe) pide la lista para poner su
      botón «▶ Ver en vídeo» en cada sección. Una sola lista y un solo
      reproductor: los de aquí. Una serie nueva aparece sola en la guía. */
+  /* El logo del Home puede apuntar a degradados de OTRO logo (home-orden.js renombra
+     los id repetidos y deja las referencias), así que se copia con lo que usa. */
+  function logoSuelto(sv) {
+    if (!sv) return '';
+    var c = sv.cloneNode(true), defs = null;
+    (sv.outerHTML.match(/url\(#([^)]+)\)/g) || []).forEach(function (u) {
+      var id = u.slice(5, -1);
+      if (c.querySelector('[id="' + id + '"]')) return;
+      var d = document.getElementById(id); if (!d) return;
+      if (!defs) { defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); c.insertBefore(defs, c.firstChild); }
+      defs.appendChild(d.cloneNode(true));
+    });
+    return c.outerHTML;
+  }
   function paraGuia() {
     return SERIES.map(function (sr) {
       /* nom, d y p: la pestaña «Vídeos» de la guía pinta la lista entera con
          sus portadas. Reproducir lo sigue haciendo la app (ver). */
-      return { k: sr.k, pant: sr.pant || sr.k, nom: sr.nom, g: sr.g, ac: sr.ac,
+      /* logo: el de la tarjeta del Home, para la guía cuando no tiene fila de esa
+         sección (Fatiga). Lo de la fila manda; esto es el respaldo. */
+      var lg = document.querySelector('.dh-card[data-dhk="' + sr.k + '"] .dh-cicon svg');
+      return { k: sr.k, pant: sr.pant || sr.k, nom: sr.nom, g: sr.g, ac: sr.ac, logo: logoSuelto(lg),
         eps: sr.eps.map(function (e) { return { t: e.t, s: e.s, tab: e.tab || '', d: L(e.es, e.en), p: BASE + (e.p || e.f) + '.jpg' }; }) };
     });
   }
@@ -285,20 +315,48 @@
     var otra = document.getElementById('tut-pop'); if (otra && otra.classList.contains('on')) return;
     var h = document.getElementById('tut-hoja'); if (h && h.classList.contains('on')) return;
     if (despejada(sr.pant)) { aviso(sr.k); return; }
-    if (n < 8) espera[sr.k] = setTimeout(function () { intenta(sr, n + 1); }, 1500);
+    /* Tapada por otra hoja (en Fatiga, el cuestionario de primera entrada): se espera
+       mientras siga en la sección, hasta 3 min. Con 8 intentos se rendía a los 12 s y
+       quien contestaba el cuestionario no veía nunca el aviso. */
+    if (n < 120) espera[sr.k] = setTimeout(function () { intenta(sr, n + 1); }, 1500);
   }
+  /* ── El icono fijo de los vídeos (30-nov-2026, «pon un icono en algún sitio») ──
+     Un ▶ al lado del título de cada sección con vídeos; abre SU serie. En SkyView
+     la cabecera es de React: va dentro del hueco vacío `sv-br-slot` (React no toca
+     sus hijos) y se vuelve a poner cada vez que se entra, porque al salir React
+     desmonta la cabecera. Fondo opaco con el degradado de la serie: se lee igual
+     de día y de noche. */
+  function cabeceraDe(sr) {
+    if (sr.pant === 'skyview') return document.getElementById('sv-br-slot');
+    return document.querySelector('#scr-' + sr.pant + ' .inner-header .ih-title');
+  }
+  function ponIcono(sr) {
+    var h = cabeceraDe(sr); if (!h || h.querySelector('.tut-ico')) return;
+    estilos();
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'tut-ico'; b.setAttribute('translate', 'no');
+    b.setAttribute('style', vars(sr));
+    b.setAttribute('aria-label', L('Vídeos de ', 'Videos: ') + sr.nom);
+    b.title = L('Vídeos', 'Videos');
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.2v9.6l7.6-4.8z"/></svg>';
+    b.addEventListener('click', function (ev) { ev.stopPropagation(); if (popK) cierra('tut-pop'); hoja(sr.k); });
+    if (sr.pant === 'skyview') h.insertBefore(b, h.firstChild); else h.appendChild(b);
+  }
+  function iconos() { SERIES.forEach(function (sr) { try { ponIcono(sr); } catch (e) {} }); }
+
   function vigila() {
     SERIES.forEach(function (sr) {
       var s = document.getElementById('scr-' + sr.pant); if (!s) return;
       var era = s.classList.contains('active');
       new MutationObserver(function () {
         var es = s.classList.contains('active');
-        if (es && !era) { clearTimeout(espera[sr.k]); espera[sr.k] = setTimeout(function () { intenta(sr, 0); }, 1100); }
+        if (es && !era) { setTimeout(function () { ponIcono(sr); }, 60); setTimeout(function () { ponIcono(sr); }, 900); clearTimeout(espera[sr.k]); espera[sr.k] = setTimeout(function () { intenta(sr, 0); }, 1100); }
         if (!es && era) { clearTimeout(espera[sr.k]); if (popK === sr.k) cierra('tut-pop'); }
         era = es;
       }).observe(s, { attributes: true, attributeFilter: ['class'] });
       if (era) espera[sr.k] = setTimeout(function () { intenta(sr, 0); }, 1800);
     });
+    iconos();
   }
 
   root.pilotosTutoriales = { abre: hoja, ver: ver, aviso: aviso, esNunca: esNunca, ponNunca: ponNunca, SERIES: SERIES, BASE: BASE };
