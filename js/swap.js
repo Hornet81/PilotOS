@@ -540,7 +540,7 @@
     var hay = !!(cards && cards.length);
     var k = hay ? MOT.catDe(cards, base) : '';
     return '<div class="sw-ff-p">' + av + '<div class="sw-ff-n">' + esc(quien) + '</div>' +
-      (hay ? '<span class="sw-ff-chip pk-' + esc(k) + '">' + catIco(k) + esc(catNom(k).toUpperCase()) + '</span>' : '') +
+      (hay ? '<span class="sw-ff-chip pk-' + esc(k) + '">' + catIco(k) + esc(nomDia(cards, k).toUpperCase()) + '</span>' : '') +
       '<div class="sw-ff-s' + (hay ? '' : ' nd') + '">' + (hay
         ? cards.map(function (c) { return esc(rutaDe(c)).replace(' · ', '<br>'); }).join('<br>')
         : esc(L('No he podido leer el roster de esos días', 'Could not read the roster for those days'))) + '</div></div>';
@@ -962,6 +962,7 @@
   function motivoKo(p) {
     var v = p.verdict || {}, nm = firstName(p.poster);
     var quien = function (w) { return w === 'me' ? L('Tú', 'You') : nm; };
+    if (v.fijo) return txtFijo(quien(v.fijo.who), v.fijo.day, v.fijo.tipo, v.fijo.code, fCorta);
     if (v.worst) return quien(v.worst.who) + ': ' + hhmm(v.worst.rest) + (v.worst.fuera ? L(' de descanso fuera de base antes del ', ' rest away from base before ') : v.worst.sim ? L(' de descanso antes del simulador del ', ' rest before the simulator on ') : L(' de descanso antes del ', ' rest before ')) + fCorta(v.worst.day);
     if (v.sLib) return quien(v.sLib.who) + ': ' + v.sLib.n + L(' imaginarias antes de libre en ', ' standbys before a day off in ') + MES[+v.sLib.mes.slice(5, 7) - 1];
     if (v.s3) return quien(v.s3.who) + ': ' + L('3 imaginarias a ', '3 standbys only ') + v.s3.gap + L(' días del bloque anterior', ' days after the previous block');
@@ -1310,14 +1311,15 @@
     return { k: ws.length > 1 ? 'varios' : ws[0], n: ws.length > 1 ? ws.map(catNom).join(' · ') : catNom(ws[0]) };
   }
   function celdaDia(c, base) {
+    if (c && c.kind === 'empty' && c.cont) return '<div class="sw-dx-c pk-otro vacio"><div class="tm cont">' + L('Sigue el vuelo del día anterior', 'Continues the previous day\'s flight') + '</div></div>';
     if (!c || c.kind === 'empty') return '<div class="sw-dx-c pk-otro vacio"><span class="k">—</span><div class="tm">' + L('Sin roster', 'No roster') + '</div></div>';
     var k = MOT.catDe([c], base);
-    var h = '<div class="sw-dx-c pk-' + esc(k) + (c.kind !== 'flight' ? ' tierra' : '') + '"><span class="k">' + catIco(k) + esc(catNom(k).toUpperCase()) + '</span>';
+    var h = '<div class="sw-dx-c pk-' + esc(k) + (c.kind !== 'flight' ? ' tierra' : '') + '"><span class="k">' + catIco(k) + esc(nomDia([c], k).toUpperCase()) + '</span>';
     if (c.kind !== 'flight') {
       // Un OFF sin horas no repite «OFF» dos veces: sale el rótulo grande con su icono.
       var txt = c.report != null ? '' : (c.code && c.code !== 'OFF' ? c.code : 'OFF');
       if (txt && txt.toUpperCase() === catNom(k).toUpperCase()) return '<div class="sw-dx-c pk-' + esc(k) + ' tierra"><div class="tm big">' + catIco(k) + esc(txt) + '</div></div>';
-      return h + '<div class="tm big">' + (c.report != null ? esc(c.code) + '<small>' + clockN(c.report) + '–' + clockN(c.end) + '</small>' : esc(c.code && c.code !== 'OFF' ? c.code : 'OFF')) + '</div></div>';
+      return h + '<div class="tm big' + (String(c.code || '').length > 7 ? ' largo' : '') + '">' + (c.report != null ? esc(c.code) + '<small>' + clockN(c.report) + '–' + clockN(c.end) + '</small>' : esc(c.code && c.code !== 'OFF' ? c.code : 'OFF')) + '</div></div>';
     }
     return h + '<div class="tm">' + clockN(c.report) + '<span>→</span>' + clockN(c.end) + '</div>' +
       c.legs.map(function (l) { return '<div class="lg"><b>' + esc(l.dep + '-' + l.arr) + '</b><span>' + clockN(l.std) + '–' + clockN(l.sta) + '</span></div>'; }).join('') +
@@ -1342,8 +1344,8 @@
     var pideOtro = ws.length && ws.indexOf(rk) < 0;
     var h = '<div class="sw-dx">' +
       '<div class="sw-dx-bg l pk-' + esc(k) + '"></div><div class="sw-dx-bg r pk-' + esc(rk) + '"></div>' +
-      '<div class="sw-dx-hd pk-' + esc(k) + '"><small>' + L('TE DA', 'YOU GET') + '</small><b>' + esc(catNom(k).toUpperCase()) + '</b></div>' +
-      '<div class="sw-dx-hd r pk-' + esc(rk) + '"><small>' + L('TÚ DAS', 'YOU GIVE') + '</small><b>' + esc(catNom(rk).toUpperCase()) + '</b>' +
+      '<div class="sw-dx-hd pk-' + esc(k) + '"><small>' + L('TE DA', 'YOU GET') + '</small><b>' + esc(nomDia(p.gets, k).toUpperCase()) + '</b></div>' +
+      '<div class="sw-dx-hd r pk-' + esc(rk) + '"><small>' + L('TÚ DAS', 'YOU GIVE') + '</small><b>' + esc(nomDia(p.gives, rk).toUpperCase()) + '</b>' +
         (pideOtro ? '<em class="sw-dx-pide">' + esc(firstName(p.poster) + L(' pide ', ' wants ') + w.n) + '</em>' : '') + '</div>';
     p.dates.forEach(function (d, i) {
       h += '<div class="sw-dx-d"><b>' + esc(fCorta(d)) + '</b>' + trackDx(p.gets[i], p.gives[i], base) + '</div>' +
@@ -1363,7 +1365,7 @@
       var v = p.verdict || {};
       h += '<div class="sw-verdict show" style="margin-top:14px;background:var(' + (v.ok ? '--sw-ok-bg' : '--sw-ko-bg') + ');color:var(' + (v.ok ? '--sw-ok' : '--sw-ko') + ')">' +
            (v.ok ? L('✓ Cambio posible', '✓ Swap possible') : '✗ ' + esc(motivoKo(p))) + '</div>';
-      h += '<div style="margin-top:8px">' + checks({ vBad: v.vBad, ftlBad: v.ftlBad, fueraAplica: v.fueraAplica, fueraBad: v.fueraBad, over7: v.over7, max7: v.max7 || 0, sLib: v.sLib, s3: v.s3, inv: v.inv, corte: v.corte, linea: v.linea }) +
+      h += '<div style="margin-top:8px">' + checks({ vBad: v.vBad, ftlBad: v.ftlBad, fueraAplica: v.fueraAplica, fueraBad: v.fueraBad, over7: v.over7, max7: v.max7 || 0, sLib: v.sLib, s3: v.s3, inv: v.inv, corte: v.corte, linea: v.linea, fijo: v.fijo }) +
         notaFOff(v.fOff && { who: v.fOff.who === 'me' ? L('Tú', 'You') : nm, day: v.fOff.day }, fCorta) +
         notaAerop(v.aerop && { who: v.aerop.who === 'me' ? L('Tú', 'You') : nm, day: v.aerop.day, apt: v.aerop.apt }, fCorta) + '</div>';
       if (v.ok) h += '<div class="sw-sub" style="margin-top:8px">' + L('Tu balance: ', 'Your balance: ') + esc(balTxt(p.bal)) + (p.wantsMatch ? '' : ' · ' + esc(nm + L(' busca ', ' wants ') + wantsTxt(p.wants))) + '</div>';
@@ -1511,6 +1513,7 @@
   /* Los bloques de STBY se cambian enteros: lo mismo al publicar en el tablón. */
   function corteP() {
     var P = PUB, ds = P.days; if (!ds || !P.picked.length) return '';
+    for (var q = 0; q < P.picked.length; q++) { var cq = ds[P.picked[q]], fq = MOT.fijo(cq); if (fq) return fCorta(cq.date) + ' (' + (cq.code || nomFijo(fq.tipo)) + L('): ', '): ') + nomFijo(fq.tipo).toLowerCase() + L(' no se cambia', ' cannot be swapped'); }
     var c = MOT.corteStby(ds, P.picked[0], P.picked[P.picked.length - 1], 'me');
     if (c) return L('Las STBY van en bloque: elige el bloque entero (', 'Standbys go as a block: pick the whole block (') + fCorta(ds[c.a].date) + (c.b !== c.a ? ' – ' + fCorta(ds[c.b].date) : '') + ')';
     var base = S.dir && S.dir.me && S.dir.me.base;
@@ -1659,6 +1662,7 @@
     if (r.corte) r.corte.who = quienEs(r.corte.who);
     if (r.linea) r.linea.who = quienEs(r.linea.who);
     if (r.fOff) r.fOff.who = quienEs(r.fOff.who);
+    if (r.fijo) r.fijo.who = quienEs(r.fijo.who);
     return r;
   }
 
@@ -1907,6 +1911,17 @@
   /* Bloques de STBY: «del 21 al 23». Se cambian enteros (piloto, 20-oct-2026). */
   /* Las líneas con pernocta se cambian ENTERAS (piloto, 25-oct-2026): partir una
      deja a uno durmiendo fuera y al otro empezando el día siguiente en otro sitio. */
+  /* Simulador, lactancia, permisos y baja (30-nov-2026): el día no se cambia. El nombre
+     del día se dice tal cual — «OTRO» y «OFF» escondían justo lo que lo impide. */
+  function nomFijo(t) { return ({ sim: L('Simulador', 'Simulator'), lact: L('Lactancia', 'Breastfeeding'), perm: L('Permiso', 'Leave'), baja: L('Baja', 'Sick leave') })[t] || ''; }
+  function nomDia(cards, k) {
+    var f = (cards || []).map(function (c) { return MOT.fijo(c); }).filter(Boolean)[0];
+    return f ? nomFijo(f.tipo) : catNom(k);
+  }
+  function txtFijo(who, day, tipo, code, nom) {
+    var yo = who === L('Tú', 'You');
+    return (yo ? L('Tu ', 'Your ') : who + L(': su ', ': their ')) + nomFijo(tipo).toLowerCase() + (code ? ' (' + code + ')' : '') + L(' del ', ' on ') + nom(day) + L(' no se puede cambiar', ' cannot be swapped');
+  }
   function txtLinea(who, a, b, nom) {
     var yo = who === L('Tú', 'You');
     return (yo ? L('Tu línea con pernocta (', 'Your layover line (') : who + L(': su línea con pernocta (', ': their layover line ('))
@@ -2030,7 +2045,8 @@
             [L('5 días entre bloques de 3 imaginarias', '5 days between blocks of 3 standbys'), !r.s3],
             [L('Sin posible invasión de día libre (calzos antes de las ', 'No possible day-off invasion (on-blocks before ') + finLocal(MOT.INV_LIBRE_MIN) + L(' la víspera)', ' the day before)'), !r.inv],
             [L('Los bloques de STBY se cambian enteros', 'Standby blocks are swapped whole'), !r.corte],
-            [L('Las líneas con pernocta se cambian enteras', 'Layover lines are swapped whole'), !r.linea]])
+            [L('Las líneas con pernocta se cambian enteras', 'Layover lines are swapped whole'), !r.linea],
+            [L('Simulador, formación, lactancia, permisos y baja no se cambian', 'Simulator, training, breastfeeding, leave and sick days are not swapped'), !r.fijo]])
       .map(function (c) { return '<div class="sw-chk"><span style="color:var(' + (c[1] ? '--sw-ok' : '--sw-ko') + ');font-weight:800">' + (c[1] ? '✓' : '✗') + '</span>' + c[0] + '</div>'; }).join('');
   }
 
@@ -2040,6 +2056,7 @@
     st.textContent = L('No cuadra', 'Doesn\'t work');
     if (r.roles) ss.textContent = L('Solo se cambia entre la misma especialidad (', 'Swaps only within the same position (') + S.prof.me.rol + ' / ' + S.prof.them.rol + ')';
     else if (r.worst) ss.textContent = r.worst.who + ': ' + hhmm(r.worst.rest) + (r.worst.fuera ? L(' de descanso fuera de base antes del ', ' rest away from base before ') : r.worst.sim ? L(' de descanso antes del simulador del ', ' rest before the simulator on ') : L(' de descanso antes del ', ' rest before ')) + dayName(r.worst.day) + L(' · faltan ', ' · short by ') + hhmm(r.worst.miss);
+    else if (r.fijo) ss.textContent = txtFijo(r.fijo.who, r.fijo.day, r.fijo.tipo, r.fijo.code, dayName);
     else if (r.sLib) ss.textContent = r.sLib.who + ': ' + r.sLib.n + L(' imaginarias antes de libre en ', ' standbys before a day off in ') + MES[+r.sLib.mes.slice(5, 7) - 1] + L(' (máximo 1)', ' (max 1)');
     else if (r.corte) ss.textContent = txtCorte(r.corte.who, r.corte.a, r.corte.b, dayName);
     else if (r.linea) ss.textContent = txtLinea(r.linea.who, r.linea.a, r.linea.b, dayName);

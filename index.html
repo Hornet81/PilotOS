@@ -185,9 +185,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1342">
+  <meta name="version" content="Estable.1353">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1342","builtAt":"2026-11-30T16:30:42Z","commit":"f96b4e05","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1353","builtAt":"2026-11-30T21:50:51Z","commit":"a42912fa","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -36873,6 +36873,7 @@ document.addEventListener('focusin',function(e){
      escala St Barth (21 km²) no existe: su punto salía flotando sobre el
      mar. Reporte «faltan islas, Saint Barth, Saint Martín». -->
 <script src="js/islas.js"></script>
+<script src="js/mapa-ref.js"></script>
 <script src="js/oes-figs.js"></script>
 <script src="js/qbank-lim.js"></script>
 <script src="js/qbank-elec.js"></script>
@@ -37306,8 +37307,11 @@ function estimateCruiseFL(leg) {
   var d = toMin(leg.std), a = toMin(leg.sta), dur = null;
   if (d != null && a != null) { dur = a - d; if (dur < 0) dur += 1440; }
   if (dur == null || dur <= 0 || dur > 800) dur = 75;
+  /* Criterio del piloto (30-nov-2026): un vuelo de hora y media va a FL340-360; uno
+     mucho más largo sube a FL380 «o así», y de ahí no se pasa. Los tramos cortos,
+     más bajos. (Antes llegaba a FL400: un BCN-BJL salía «FL400 est».) */
   var base;
-  if (dur < 40) base = 250; else if (dur < 65) base = 300; else if (dur < 95) base = 340; else if (dur < 140) base = 370; else if (dur < 190) base = 390; else base = 400;
+  if (dur < 40) base = 250; else if (dur < 65) base = 300; else if (dur < 110) base = 350; else if (dur < 170) base = 360; else base = 380;
   var east = null;
   try {
     var rc = (typeof getRouteCoords === "function") ? getRouteCoords(leg.dep, leg.arr) : null;
@@ -37320,11 +37324,23 @@ function estimateCruiseFL(leg) {
       east = (trk < 180);
     }
   } catch (e) {}
+  /* Semicircular, sin pasar NUNCA de la base: hacia el este el impar de debajo. */
   var fl;
-  if (east === null) fl = Math.round(base / 20) * 20;
-  else if (east) fl = Math.round((base - 10) / 20) * 20 + 10;
-  else fl = Math.round(base / 20) * 20;
-  return Math.max(200, Math.min(410, fl));
+  if (east === null) fl = Math.round(base / 10) * 10;
+  else if (east) fl = Math.floor((base - 10) / 20) * 20 + 10;
+  else fl = Math.floor(base / 20) * 20;
+  return Math.max(200, Math.min(380, fl));
+}
+/* El FL de crucero del OFP, si el piloto lo ha subido (SIGWX → adjuntar OFP): manda
+   sobre la estimación. Lo apunta public/js/sigwx.js en `pilotos_ofp_fl` por par
+   OACI; vale 36 h, que es lo que dura un OFP. */
+function cruiseFLDelOfp(dep, arr) {
+  try {
+    var ic = function (c) { c = String(c || '').replace(/^\*/, '').toUpperCase(); return c.length === 4 ? c : ((typeof iataToIcao === 'function' && iataToIcao(c)) || c); };
+    var m = JSON.parse(localStorage.getItem('pilotos_ofp_fl') || '{}'), o = m[ic(dep) + '-' + ic(arr)];
+    if (o && o.fl >= 100 && o.fl <= 450 && Date.now() - (o.at || 0) < 36 * 3600000) return o.fl;
+  } catch (e) {}
+  return null;
 }
 const LEGS = [{
   num: 1,
@@ -37883,6 +37899,19 @@ function vwsToEdr(vws) {
 /* Punto dentro de polígono (ray casting). Antes se comparaba el punto contra cada
    VÉRTICE del área con un margen de 3°: ni detectaba el interior de un área grande
    ni descartaba lo que caía fuera pero cerca de un vértice. */
+/* Un SIGMET internacional (AWC isigmet) a la forma de los de EE. UU. que ya usa el
+   perfil: coords [{lat,lon}], altitudeLow1/Hi1 en pies, severity y airSigmetType.
+   Acepta coords como objetos o pares, y base/top en pies o en FL (< 1000 = FL). */
+function turbISigmets(list) {
+  if (!Array.isArray(list)) return [];
+  const pies = v => { v = Number(v); return isFinite(v) && v > 0 ? (v < 1000 ? v * 100 : v) : NaN; };
+  return list.filter(x => /TURB/i.test(String(x && x.hazard || ""))).map(x => {
+    const c = (Array.isArray(x.coords) ? x.coords : []).map(p => Array.isArray(p) ? { lat: +p[0], lon: +p[1] } : { lat: +p.lat, lon: +p.lon })
+      .filter(p => isFinite(p.lat) && isFinite(p.lon));
+    return { hazard: "TURB", coords: c, altitudeLow1: pies(x.base), altitudeHi1: pies(x.top),
+      severity: String(x.qualifier || x.severity || ""), airSigmetType: "SIGMET", firId: x.firId || x.icaoId || "" };
+  }).filter(a => a.coords.length > 2);
+}
 function ptInPoly(lat, lon, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -38020,11 +38049,15 @@ async function fetchTurbulenceProfile(coords, fl, whenMs) {
   try {
     const res = await Promise.all([
       fetch("https://aviationweather.gov/api/data/airsigmet?format=json&type=sigmet").catch(() => null),
-      fetch("https://aviationweather.gov/api/data/airsigmet?format=json&type=airmet").catch(() => null)
+      fetch("https://aviationweather.gov/api/data/airsigmet?format=json&type=airmet").catch(() => null),
+      /* Los de EE. UU. de arriba no cubren Europa: los SIGMET INTERNACIONALES
+         (todos los FIR, también los europeos) van por isigmet (30-nov-2026). */
+      fetch("https://aviationweather.gov/api/data/isigmet?format=json&hazard=turb").catch(() => null)
     ]);
     const sig = (res[0] && res[0].ok) ? await res[0].json() : [];
     const air = (res[1] && res[1].ok) ? await res[1].json() : [];
-    areas = [].concat(sig || [], air || []).filter(a => {
+    const isig = (res[2] && res[2].ok) ? await res[2].json().catch(() => []) : [];
+    areas = [].concat(sig || [], air || [], turbISigmets(isig)).filter(a => {
       const hz = String(a && a.hazard || "").toUpperCase();
       return (hz === "TURB" || hz === "MTW") && Array.isArray(a.coords) && a.coords.length > 2;
     });
@@ -38557,7 +38590,7 @@ function TurbulenceProfile(_ref) {
       fontFamily: mono,
       letterSpacing: "1px"
     }
-  }, leg.dep, " \u2192 ", leg.arr, " \xB7 FL", leg.cruiseFL, " est"), /*#__PURE__*/React.createElement("div", {
+  }, leg.dep, " \u2192 ", leg.arr, " \xB7 FL", leg.cruiseFL, leg.cruiseSrc === "ofp" ? " OFP" : " est"), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 8,
       color: C.dimmer,
@@ -38673,7 +38706,7 @@ function TurbulenceProfile(_ref) {
       gap: 6,
       marginBottom: 10
     }
-  }, [["MÁXIMO EDR", maxEdr.toFixed(2), maxInfo.col, maxInfo.label], ["PROMEDIO", avgEdr.toFixed(2), edrColor(avgEdr).col, edrColor(avgEdr).label], ["PIREPs", pireps.length + "", hasPireps ? "#FFB800" : C.green, hasPireps ? "REPORTES" : "LIMPIO"]].map(_ref4 => {
+  }, [["MÁXIMO EDR", maxEdr.toFixed(2), maxInfo.col, maxInfo.label], ["PROMEDIO", avgEdr.toFixed(2), edrColor(avgEdr).col, edrColor(avgEdr).label], ["PIREPs", hasPireps ? pireps.length + "" : "\u2014", hasPireps ? "#FFB800" : C.dim, hasPireps ? "REPORTES" : "SIN DATOS"]].map(_ref4 => {
     let _ref5 = _slicedToArray(_ref4, 4),
       l = _ref5[0],
       v = _ref5[1],
@@ -39048,21 +39081,22 @@ function TurbulenceProfile(_ref) {
   }, p.raw.slice(0, 120), p.raw.length > 120 ? "…" : "")))), pireps.length === 0 && loaded && /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
-      background: "rgba(0,60,20,0.3)",
-      border: "1px solid rgba(77,255,145,0.2)",
+      background: "rgba(255,255,255,0.05)",
+      border: "1px solid rgba(150,200,255,0.18)",
       borderRadius: 8,
       padding: "8px 12px",
       display: "flex",
       gap: 7,
       alignItems: "center"
     }
-  }, /*#__PURE__*/React.createElement("span", null, "\u2705"), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 10,
-      color: C.green,
-      fontFamily: sans
+      color: C.dim,
+      fontFamily: sans,
+      lineHeight: 1.45
     }
-  }, "Sin PIREPs reportados en la ruta \xB7 \xC1rea limpia")), /*#__PURE__*/React.createElement("div", {
+  }, "Sin PIREPs publicados cerca de la ruta (NOAA, cobertura escasa en Europa). No quiere decir que la zona est\xE9 limpia.")), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 8,
       display: "flex",
@@ -42110,16 +42144,22 @@ var BRIEF_CATALOG = [
   },
   {
     id: 'pireps', grp: 'BRIEF', ico: _bIco('chat'), lbl: 'PIREPS EN RUTA', d: 'Reportes de otras tripulaciones',
-    sev: function (leg) { return leg.pireps && leg.pireps.length ? 'warn' : 'ok'; },
+    /* 30-nov-2026: sin reportes NO quiere decir que no haya turbulencia. A los vuelos del roster no les
+       llega ningún PIREP (leg.pireps va vacío) y la fuente pública (NOAA) cubre
+       sobre todo EE. UU. y el Atlántico Norte: un 0 aquí es «no tengo el dato»,
+       nunca «no hay turbulencia». Neutro y dicho. */
+    sev: function (leg) { return leg.pireps && leg.pireps.length ? 'warn' : 'info'; },
     head: function (leg) {
-      return leg.pireps && leg.pireps.length ? (leg.pireps.length + ' reporte(s) en ruta') : 'Sin reportes · ruta limpia';
+      return leg.pireps && leg.pireps.length ? (leg.pireps.length + ' reporte(s) en ruta') : 'Sin datos de PIREPs para esta ruta';
     },
-    badge: function (leg) { return String((leg.pireps || []).length); },
+    badge: function (leg) { return leg.pireps && leg.pireps.length ? String(leg.pireps.length) : '—'; },
     render: function (leg, x) {
       var T = x.T;
       if (!leg.pireps || !leg.pireps.length) return React.createElement('div', {
-        style: { fontSize: 10.5, color: T.tx3, fontFamily: sans, marginTop: 10 }
-      }, 'Ningún PIREP publicado en esta ruta.');
+        style: { fontSize: 10.5, color: T.tx3, fontFamily: sans, marginTop: 10, lineHeight: 1.5 }
+      },
+        React.createElement('div', null, 'PilotOS todavía no recibe PIREPs de Europa: la fuente pública (NOAA) cubre sobre todo EE. UU. y el Atlántico Norte.'),
+        React.createElement('div', { style: { marginTop: 6 } }, 'Que no salga ningún reporte no quiere decir que la ruta esté limpia. La turbulencia prevista está en «Perfil de turbulencia».'));
       return React.createElement('div', { style: { marginTop: 8 } }, leg.pireps.map(function (p, i) {
         return React.createElement('div', {
           key: i,
@@ -46593,7 +46633,7 @@ function mountBrefProfile(host, leg, compact, onOpen) {
     '<div style="display:flex;align-items:center;gap:7px;padding:0 2px 8px">' +
       '<span style="font-size:12px">✈️</span>' +
       '<div><div data-bp="ttl" style="font-size:8.5px;letter-spacing:2px;color:' + P.cyan + ';font-weight:700;font-family:' + MONO + '">PERFIL RUTA</div>' +
-      '<div style="font-family:' + MONO + ';font-size:11px;color:' + P.white + ';margin-top:1px">' + leg.dep + ' <span style="color:' + P.dim + '">→</span> ' + leg.arr + ' <span style="color:' + P.dimmer + ';font-size:9px">· ' + (leg.flight || '') + ' · FL' + CRZ + ' est' + (leg.acType ? ' · ' + leg.acType : '') + '</span></div></div>' +
+      '<div style="font-family:' + MONO + ';font-size:11px;color:' + P.white + ';margin-top:1px">' + leg.dep + ' <span style="color:' + P.dim + '">→</span> ' + leg.arr + ' <span style="color:' + P.dimmer + ';font-size:9px">· ' + (leg.flight || '') + ' · FL' + CRZ + (leg.cruiseSrc === 'ofp' ? ' OFP' : ' est') + (leg.acType ? ' · ' + leg.acType : '') + '</span></div></div>' +
       '<div style="flex:1"></div>' +
       '<div style="text-align:right"><span data-bp="src" style="display:inline-block;font-family:' + MONO + ';font-size:6.5px;letter-spacing:0.5px;color:#0a1322;background:' + C.cyan2 + ';padding:2px 6px;border-radius:999px;font-weight:700">CARGANDO…</span>' +
       '<div data-bp="valid" style="font-family:' + MONO + ';font-size:7px;color:' + P.dim + ';margin-top:3px"></div></div></div>' +
@@ -46678,7 +46718,7 @@ function mountBrefProfile(host, leg, compact, onOpen) {
     if (lR.iso0 > 0.04) { ctx.save(); ctx.globalAlpha = lR.iso0; ctx.strokeStyle = "rgba(90,170,255,.95)"; ctx.lineWidth = 1.5; ctx.shadowColor = "rgba(90,170,255,.5)"; ctx.shadowBlur = 5; ctx.beginPath(); poly(ctx, GEO.iso0); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = "rgba(130,195,255,1)"; ctx.font = "10px " + MONO; ctx.fillText("ISO 0°C", x0 + 4, GEO.iso0[0].py - 5); ctx.restore(); }
     if (lR.jet > 0.04) { ctx.save(); ctx.globalAlpha = lR.jet; ctx.strokeStyle = "rgba(255,210,80,.9)"; ctx.lineWidth = 2.4; ctx.shadowColor = "rgba(255,200,60,.7)"; ctx.shadowBlur = 10; ctx.beginPath(); poly(ctx, GEO.jet); ctx.stroke(); ctx.shadowBlur = 0; if (GEO.jp) { ctx.fillStyle = "rgba(255,218,95,1)"; ctx.font = "700 11px " + MONO; ctx.shadowColor = "rgba(0,8,20,.9)"; ctx.shadowBlur = 4; ctx.fillText("JET " + Math.round(GEO.jb) + "kt", GEO.jp.px - 18, GEO.jp.py - 8); ctx.shadowBlur = 0; } ctx.restore(); }
     if (lR.engel > 0.04) { ctx.globalAlpha = lR.engel; ctx.drawImage(buf.ice, 0, 0, buf.ice.width, buf.ice.height, 0, 0, W, H); ctx.globalAlpha = 1; }
-    if (lR.perfil > 0.04) { ctx.save(); ctx.globalAlpha = lR.perfil; const n = Math.floor(profP * (GEO.prof.length - 1)); ctx.strokeStyle = P.cyan; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.shadowColor = P.cyan; ctx.shadowBlur = 11; ctx.beginPath(); for (let i = 0; i <= n; i++) { const p = GEO.prof[i]; i === 0 ? ctx.moveTo(p.px, p.py) : ctx.lineTo(p.px, p.py); } ctx.stroke(); ctx.shadowBlur = 0; const lead = GEO.prof[n]; if (lead && profP < 1) { ctx.fillStyle = "#fff"; ctx.shadowColor = P.cyan; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(lead.px, lead.py, 3.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0; } if (profP > 0.5) { ctx.shadowColor = "rgba(0,8,20,.9)"; ctx.shadowBlur = 4; [["TOC", 0.14], ["TOD", 0.86]].forEach(d => { const xx = d[1]; ctx.fillStyle = P.cyan; ctx.beginPath(); ctx.arc(X(xx), Y(CRZ), 3, 0, 7); ctx.fill(); ctx.fillStyle = P.white; ctx.font = "10px " + MONO; ctx.fillText(d[0], X(xx) - 8, Y(CRZ) - 9); }); ctx.fillStyle = P.cyan; ctx.font = "700 11px " + MONO; ctx.fillText("FL" + CRZ + " est", X(0.5) - 18, Y(CRZ) - 9); } ctx.restore(); }
+    if (lR.perfil > 0.04) { ctx.save(); ctx.globalAlpha = lR.perfil; const n = Math.floor(profP * (GEO.prof.length - 1)); ctx.strokeStyle = P.cyan; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.shadowColor = P.cyan; ctx.shadowBlur = 11; ctx.beginPath(); for (let i = 0; i <= n; i++) { const p = GEO.prof[i]; i === 0 ? ctx.moveTo(p.px, p.py) : ctx.lineTo(p.px, p.py); } ctx.stroke(); ctx.shadowBlur = 0; const lead = GEO.prof[n]; if (lead && profP < 1) { ctx.fillStyle = "#fff"; ctx.shadowColor = P.cyan; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(lead.px, lead.py, 3.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0; } if (profP > 0.5) { ctx.shadowColor = "rgba(0,8,20,.9)"; ctx.shadowBlur = 4; [["TOC", 0.14], ["TOD", 0.86]].forEach(d => { const xx = d[1]; ctx.fillStyle = P.cyan; ctx.beginPath(); ctx.arc(X(xx), Y(CRZ), 3, 0, 7); ctx.fill(); ctx.fillStyle = P.white; ctx.font = "10px " + MONO; ctx.fillText(d[0], X(xx) - 8, Y(CRZ) - 9); }); ctx.fillStyle = P.cyan; ctx.font = "700 11px " + MONO; ctx.fillText("FL" + CRZ + (leg.cruiseSrc === "ofp" ? " OFP" : " est"), X(0.5) - 18, Y(CRZ) - 9); } ctx.restore(); }
     ctx.fillStyle = P.dim; ctx.font = "7.5px " + MONO; [0, 100, 200, 300, 400].forEach((fl, i) => { if (fl > FLMAX) return; const py = Y(fl); ctx.fillText("" + fl, 1, py + 3); ctx.fillStyle = P.dimmer; ctx.fillText([1013, 843, 701, 572, 466][i], W - M.r + 1, py + 3); ctx.fillStyle = P.dim; });
     ctx.fillStyle = P.dimmer; ctx.fillText("FL", 2, M.t - 3); ctx.fillText("hPa", W - M.r + 1, M.t - 3);
     ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1; [0.25, 0.5, 0.75].forEach(f => { const px = X(f); ctx.beginPath(); ctx.moveTo(px, M.t); ctx.lineTo(px, H - M.b); ctx.stroke(); });
@@ -46832,7 +46872,10 @@ function TabMaps(_ref51) {
   }), mapTab === "sigwx" && /*#__PURE__*/React.createElement(SkyPanelSeguro, {
     nombre: "SIGWX"
   }, window.MapSigwx ? /*#__PURE__*/React.createElement(window.MapSigwx, {
-    leg: leg
+    leg: leg,
+    /* Una sola carta (30-nov-2026): SIGWX y EN RUTA eran dos pestañas con el
+       mismo mapa. Ahora es una, con viento por FL, SIGMET, SIGWX y frentes. */
+    modo: "ruta"
   }) : /*#__PURE__*/React.createElement(Glass, {
     style: { padding: "16px" }
   }, /*#__PURE__*/React.createElement("div", {
@@ -47420,7 +47463,8 @@ function buildLegsFromRoster() {
         _arrMs: _legArrMs(e),
         _depMs: _legDepMs(e),
         block: '—',
-        cruiseFL: estimateCruiseFL({ dep: e.dep, arr: e.arr, std: stdZ, sta: staZ }),
+        cruiseFL: cruiseFLDelOfp(e.dep, e.arr) || estimateCruiseFL({ dep: e.dep, arr: e.arr, std: stdZ, sta: staZ }),
+        cruiseSrc: cruiseFLDelOfp(e.dep, e.arr) ? 'ofp' : 'est',
         /* ⚠️ NO se rellena con 'A320'. El roster no siempre trae el tipo, y ese
            respaldo se lo inventaba: la pantalla y ARIA lo decían como un dato.
            Vacío es la respuesta correcta — quien lo pinte que decida qué enseñar. */

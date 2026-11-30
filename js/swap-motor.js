@@ -90,7 +90,26 @@
     if (!c || c.kind === 'flight') return false;
     return c.kind === 'standby' || /SBY|^OSB|^RSF/i.test(c.code || '');
   }
-  function esLibre(c) { return !!c && c.kind === 'off'; }
+  function esLibre(c) { return !!c && c.kind === 'off' && !fijo(c); }
+
+  /* ── Días que NO se cambian (piloto, 30-nov-2026) ─────────────────────────
+     «ELAT y SBTO es lactancia y simulador: el cambio no es posible.» Un día de
+     simulador o formación lo programa Training; la lactancia, los permisos y la
+     baja son del piloto y no se reparten. Corrige lo que decía Planning el
+     27-oct-2026 («se pueden cambiar, los valida Training»): manda el piloto.
+     Se mira el CÓDIGO además del tipo: la lactancia entra del roster como
+     `type:'off'` y sin esto salía como un OFF cambiable. */
+  var COD_LACT = /^(E?LAT|LACT?|LCT)$/i;
+  var COD_PERM = /^(PAT|MAT|PER|PERM|MUD|BOD|EMB|FALT|NAC|DEF|HOSP|EXA|SIN|SIND)$/i;
+  function fijo(c) {
+    if (!c || c.kind === 'empty' || c.kind === 'flight') return null;
+    var cod = String(c.code || '').toUpperCase();
+    if (COD_LACT.test(cod)) return { tipo: 'lact', code: cod };
+    if (c.kind === 'training') return { tipo: 'sim', code: cod };
+    if (c.kind === 'sick' || /^BAJA|^SICK|^ILL$/.test(cod)) return { tipo: 'baja', code: cod };
+    if (COD_PERM.test(cod)) return { tipo: 'perm', code: cod };
+    return null;
+  }
   function stbyLibrePorMes(R, dates) {
     var m = {};
     for (var i = 0; i < R.length - 1; i++) if (esStby(R[i]) && esLibre(R[i + 1])) { var k = dates[i].slice(0, 7); m[k] = (m[k] || 0) + 1; }
@@ -216,7 +235,7 @@
      ORIGINALES (la compañía); s..e los índices que se cambian. */
   function check(o) {
     var s = o.s, e = o.e, dates = o.dates, O = { me: o.me, them: o.them };
-    var R = swapped(o.me, o.them, s, e), worst = null, ftlBad = false, vBad = false, simBad = false, simAplica = false, fueraAplica = false, fueraBad = false, aerop = null, training = null, max7 = 0, sLib = null, s3 = null, inv = null, corte = null, linea = null, fOff = null;
+    var R = swapped(o.me, o.them, s, e), worst = null, ftlBad = false, vBad = false, simBad = false, simAplica = false, fueraAplica = false, fueraBad = false, aerop = null, training = null, max7 = 0, sLib = null, s3 = null, inv = null, corte = null, linea = null, fOff = null, fijoD = null;
     var bases = { me: o.baseMe || '', them: o.baseThem || o.baseMe || '' };
     ['me', 'them'].forEach(function (k) {
       /* Invasión de día libre predicha: la víspera del tramo y sus días. Solo se
@@ -229,6 +248,7 @@
       linea = linea || corteLinea(O[k], s, e, k, bases[k]);
       for (var f = Math.max(1, s); f <= e + 1 && f < dates.length && !fOff; f++)
         if (fTrasOff(R[k], f) && !fTrasOff(O[k], f)) fOff = { who: k, day: f };
+      for (var tf = s; tf <= e && !fijoD; tf++) { var fx = fijo(O[k][tf]); if (fx) fijoD = { who: k, day: tf, tipo: fx.tipo, code: fx.code }; }
       var rs = reglasStby(R[k], O[k], dates, k);
       sLib = sLib || rs.libre; s3 = s3 || rs.tres;
       /* Simuladores y tierra se pueden cambiar, pero siempre los valida Training y no
@@ -255,8 +275,8 @@
     });
     var roles = !!(o.rolMe && o.rolThem && o.rolMe !== o.rolThem);
     return { worst: worst, ftlBad: ftlBad, vBad: vBad, simBad: simBad, simAplica: simAplica, fueraAplica: fueraAplica, fueraBad: fueraBad, aerop: aerop, training: training, max7: max7, over7: max7 > MAX7, roles: roles, sLib: sLib, s3: s3, inv: inv,
-             corte: corte, linea: linea, fOff: fOff,
-             ok: !worst && max7 <= MAX7 && !roles && !sLib && !s3 && !inv && !corte && !linea };
+             corte: corte, linea: linea, fOff: fOff, fijo: fijoD,
+             ok: !worst && max7 <= MAX7 && !roles && !sLib && !s3 && !inv && !corte && !linea && !fijoD };
   }
 
   /* La CATEGORÍA de un día (o de un tramo de días) la pone la app a partir del roster,
@@ -273,6 +293,7 @@
     if (cards.some(function (c) { return pernocta(c, base); })) return 'pernocta';
     var c = cards.filter(function (x) { return x.kind === 'flight'; })[0] || cards.filter(esStby)[0] || cards[0];
     if (!c) return 'otro';
+    if (fijo(c)) return 'otro';
     if (c.kind === 'flight') { var l = (((c.report + offMin(c.date, base)) % 1440) + 1440) % 1440; return l < 600 ? 'early' : l >= 720 ? 'late' : 'linea'; }
     if (esStby(c)) return 'imag';
     if (c.kind === 'off' || c.kind === 'franco' || c.kind === 'flexi') return 'libre';
@@ -282,5 +303,5 @@
   return { VUELING_MIN: VUELING_MIN, FTL_MIN: FTL_MIN, POST: POST, MAX7: MAX7, STBY3_HUECO: STBY3_HUECO,
            INV_LIBRE_MIN: INV_LIBRE_MIN, FUERA_MIN: FUERA_MIN, AEROP_ESP: AEROP_ESP, aeropEsp: aeropEsp, SIM_D5_MIN: SIM_D5_MIN, SIM_D4_MIN: SIM_D4_MIN, PLAZO_ECREWS: PLAZO_ECREWS, esSim: esSim, offMin: offMin, invLibre: invLibre,
            bloquesStby: bloquesStby, corteStby: corteStby, bloquesLinea: bloquesLinea, corteLinea: corteLinea, esFranco: esFranco, fTrasOff: fTrasOff,
-           dutyMin: dutyMin, hasDuty: hasDuty, gaps: gaps, esStby: esStby, esLibre: esLibre, swapped: swapped, check: check, catDe: catDe };
+           dutyMin: dutyMin, hasDuty: hasDuty, gaps: gaps, esStby: esStby, esLibre: esLibre, fijo: fijo, swapped: swapped, check: check, catDe: catDe };
 });

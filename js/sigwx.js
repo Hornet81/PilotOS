@@ -131,7 +131,8 @@
     radar:   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13a5 5 0 016-4.9A6 6 0 0119 10a3.5 3.5 0 01-.5 7H7a4 4 0 01-1-7.9z"/><path d="M9 20l-1 2M13 20l-1 2M17 20l-1 2"/></svg>',
     wind:    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h11a3 3 0 10-3-3"/><path d="M3 13h15a3 3 0 11-3 3"/><path d="M3 18h8"/></svg>',
     sigwx:   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16a4 4 0 011-7.9A5 5 0 0115 7a4 4 0 011 8"/><path d="M9 20l2-4M14 20l2-4"/><path d="M12 12l-2 3h4l-2 3"/></svg>',
-    turb:    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"/><path d="M3 15c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"/></svg>'
+    turb:    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"/><path d="M3 15c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"/></svg>',
+    ruta:    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 17c5-1 3-8 10-10"/><path d="M14 18h6M17 15v6"/></svg>'
   };
 
   /* giro del botón de actualizar (el index tiene muchas keyframes; se añade la
@@ -487,7 +488,58 @@ window.pilotosParseRoute = parseRouteWithNames;
     var _fu = useState(false),      full = _fu[0],    setFull = _fu[1];
     var _ho = useState(false),      hrsAb = _ho[0],   setHrsAb = _ho[1];
     var _al = useState(290),        alto = _al[0],    setAlto = _al[1];
-    var frOn = band === 'low';
+    /* Móvil en HORIZONTAL → pantalla completa sola (30-nov-2026). Con el
+       teléfono girado, la cabecera, la cinta y la barra se comen casi todo el
+       alto y el mapa quedaba en una tira. Se entra al girar y se sale al volver
+       a vertical, pero SÓLO si lo puso el giro (`autoFull`): un inmersivo que
+       pidió el piloto con ⛶ no se le quita. Si sale con ✕ estando girado, se
+       respeta hasta el siguiente giro. Vale para el móvil Y el iPad (pedido del
+       piloto, 30-nov-2026): lo que decide es un aparato TÁCTIL en apaisado
+       (`pointer: coarse`); un ordenador, que siempre es apaisado, no entra. */
+    var autoFull = useRef(false), fullRef = useRef(false);
+    fullRef.current = full;
+    useEffect(function () {
+      if (!window.matchMedia) return;
+      var mq = window.matchMedia('(orientation: landscape) and (pointer: coarse)');
+      var f = function () {
+        if (mq.matches) {
+          if (!autoFull.current && !fullRef.current) { autoFull.current = true; setFull(true); }
+        }
+        else if (autoFull.current) { autoFull.current = false; setFull(false); }
+      };
+      f();
+      if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f);
+      return function () {
+        if (mq.removeEventListener) mq.removeEventListener('change', f); else if (mq.removeListener) mq.removeListener(f);
+      };
+    }, []);
+
+    /* ══ EN RUTA (30-nov-2026) ══════════════════════════════════════════════
+       La misma carta con otros mandos: viento y temperatura por nivel de vuelo
+       (ECMWF), SIGMET vigentes (AWC) y, si se enciende, el SIGWX. Es la maqueta
+       «Mapa meteo en ruta» que aprobó el piloto, comparando con la EFB del iPad.
+       Va como MODO de este componente y no como otro: el mapa —costas, relieve,
+       fronteras, ciudades, la ruta del OFP— es el mismo, y dos copias de ese
+       dibujo serían `ES_AIRPORTS` / `ES_IATA` con un lienzo. */
+    var RUTA_MODO = !!(props && props.modo === 'ruta');
+    var _rf = useState(null),  rFlSel = _rf[0],  setRFl = _rf[1];      // null = el crucero
+    var _rh = useState(0),     rHora = _rh[0],   setRHora = _rh[1];
+    var _rc = useState({ viento: true, sigmet: true, sigwx: true, frentes: false }), rCap = _rc[0], setRCap = _rc[1];
+    /* Una sola carta (30-nov-2026): los frentes de superficie son una capa más */
+    var frOn = RUTA_MODO ? !!rCap.frentes : band === 'low';
+    var _rv = useState(null),  rVto = _rv[0],    setRVto = _rv[1];     // { d, at, deCache }
+    var _rve = useState(null), rVtoErr = _rve[0], setRVtoErr = _rve[1];
+    var _rs = useState(null),  rSig = _rs[0],    setRSig = _rs[1];
+    var _rse = useState(null), rSigErr = _rse[0], setRSigErr = _rse[1];
+    var _rp = useState(null),  rPto = _rp[0],    setRPto = _rp[1];     // punto del corte vertical
+    /* «Vuela la ruta» (30-nov-2026): el momento del vuelo como FRACCIÓN de la
+       ruta (0 = salida, 1 = llegada). null = la parada elegida (salida, +30…). */
+    var _rfr = useState(null), rF = _rfr[0], setRF = _rfr[1];
+    var _rfa = useState(false), rFlAb = _rfa[0], setRFlAb = _rfa[1];    // lista de niveles (móvil)
+    var _rca = useState(false), rCapAb = _rca[0], setRCapAb = _rca[1];  // hoja de capas
+    var trackRef = useRef(null), arrastraPista = useRef(false);
+    var R_FLS = [280, 300, 320, 340, 360, 380, 400];
+    var _ra = useState(800),   rAncho = _ra[0],  setRAncho = _ra[1];   // ancho del mapa (px CSS)
 
     /* Día/noche con los tokens de SkyView (SKY_THEME + useSkyDay), no con una
        paleta propia: si no, en modo día el panel queda plano e ilegible.
@@ -533,7 +585,15 @@ window.pilotosParseRoute = parseRouteWithNames;
        reventado el día que un piloto tuviera su vuelo en el aire. No saltaba
        porque esa rama casi nunca corre. Lo destapó este cambio al leerlo en el
        render, y lo caza el banco midiendo los DOS temas. */
-    var RUTA = day ? '#C2410C' : '#FF6B1A';
+    /* ★ 30-nov-2026: la ruta pasa a MAGENTA, como la EFB del iPad. El naranja
+       era el MISMO tono que VOLC y TC (#FF6B1A): una capa de la carta y la ruta
+       del piloto pintadas igual. El magenta está a ΔE ≥ 35 de todas las capas
+       SIGWX y de los frentes (el más cercano, el ocluido) en los dos temas, y
+       pasa de 3:1 sobre tierra y mar — medido en sigwx-mapa-ref-test. */
+    var RUTA = day ? '#A3168F' : '#FF40E0';
+    var RUTA_C = day ? '#F06AD9' : '#FF40E0';     // el nivel elegido, sobre el cristal
+    /* el avión, con el morro hacia ARRIBA (−y) */
+    var AVION_D = 'M0 -13 L2.8 -3.6 L12 1.8 L12 4.6 L2.8 1.8 L1.8 8.4 L5.6 11 L5.6 13 L0 11.2 L-5.6 13 L-5.6 11 L-1.8 8.4 L-2.8 1.8 L-12 4.6 L-12 1.8 L-2.8 -3.6 Z';
     /* Lo SELECCIONADO. Un tinte del 8 % sobre blanco se distingue por un matiz,
        no por contraste: «¿cuál está puesto?» era una pregunta legítima mirando
        la pantalla. De día pasa a relleno SÓLIDO con texto blanco (5,36:1). De
@@ -552,9 +612,10 @@ window.pilotosParseRoute = parseRouteWithNames;
        El respaldo literal es el mismo atlas, para que el módulo también sirva
        cargado suelto en un banco; no es una segunda paleta.
 
-       ⚠ La NOCHE es SUYA y no sale de la tabla: `#00081c` con tierra `#0c2447`
-       es la que el piloto pidió no tocar («la de noche está muy guapa»), y la
-       del logbook es otra. Se comparte el problema que estaba resuelto en un
+       ⚠ La NOCHE es SUYA y no sale de la tabla. Fue `#00081c` con tierra
+       `#0c2447` («la de noche está muy guapa») hasta el 30-nov-2026, cuando el
+       piloto aprobó la tierra parda con relieve ocre de la EFB del iPad. La del
+       logbook es otra. Se comparte el problema que estaba resuelto en un
        sitio y roto en el otro, no la pantalla entera. */
     var ATL = (typeof W !== 'undefined' && W.ATLAS_DIA) || {
       mar:    [[0, '#A7C8E2'], [.5, '#C2DCEF'], [1, '#9FC1DC']],
@@ -562,11 +623,28 @@ window.pilotosParseRoute = parseRouteWithNames;
       costa:  'rgba(30,64,124,.30)',
       malla:  'rgba(30,64,124,.10)'
     };
-    var SUELO = day
+    /* ★ De DÍA la carta única lleva el AZUL de SkyView (30-nov-2026, «usa los
+       colores de SkyView, el azulado con glassmorphism»): el mar en el azul
+       acero de su cielo y la tierra en su azul claro, con la costa en blanco.
+       Los mandos van en el cristal ahumado de WX encima. */
+    var SUELO = (day && RUTA_MODO)
+      ? { mar: [[0, '#4A7A9B'], [.5, '#6E9FBE'], [1, '#5A8AAA']],
+          tierra: [[0, '#C4E0F2'], [.55, '#B8D8EE'], [1, '#A6CCE5']],
+          costa: 'rgba(255,255,255,.9)', malla: 'rgba(255,255,255,.10)',
+          borde: 'rgba(255,255,255,.55)', caja: 'rgba(255,255,255,.92)', anchoCosta: 1 }
+      : day
       ? { mar: ATL.mar, tierra: ATL.tierra, costa: ATL.costa, malla: ATL.malla,
           borde: 'rgba(30,64,124,.34)', caja: 'rgba(255,255,255,.92)', anchoCosta: 0.8 }
-      : { mar: '#00081c', tierra: '#0c2447', costa: 'rgba(126,251,254,.22)',
-          malla: 'rgba(126,251,254,.06)', borde: T.line, caja: 'rgba(0,10,32,.82)', anchoCosta: 0.9 };
+      /* ★ NOCHE NUEVA (30-nov-2026, aprobada por el piloto con la EFB del iPad
+         delante). Antes era mar #00081c y tierra #0c2447: los dos azules, y la
+         costa se distinguía por un hilo. Ahora la tierra es TIERRA —un pardo
+         oscuro con el relieve en ocre— y el mar sigue casi negro, así que se
+         lee de un vistazo dónde hay costa. Las capas SIGWX siguen en neón y
+         pasan de 3:1 sobre la tierra nueva (medido en el banco). */
+      : { mar: [[0, '#040d1c'], [.5, '#06122a'], [1, '#030a18']],
+          tierra: [[0, '#3d3121'], [.55, '#362b1d'], [1, '#2e2518']],
+          costa: 'rgba(255,214,160,.34)',
+          malla: 'rgba(255,214,160,.05)', borde: T.line, caja: 'rgba(0,10,32,.82)', anchoCosta: 0.9 };
 
     /* ══ RELIEVE ══ (Beta.769)
        «Quiero que añadas un color más oscuro parecido a la foto, que marque la
@@ -595,19 +673,26 @@ window.pilotosParseRoute = parseRouteWithNames;
       'rgba(163,119,69,.88)',  'rgba(151,106,61,.90)',  'rgba(139,94,54,.92)',
       'rgba(127,83,48,.93)',   'rgba(115,73,43,.94)',   'rgba(104,64,38,.95)'
     ];
-    /* De noche el suelo es `#0c2447` y el ocre no pinta nada ahí: el relieve
-       sube en CLARO. Y sube POCO a propósito —tope .36 de alfa—: la carta de
-       noche es la que el piloto pidió no tocar («la de noche está muy guapa») y
-       encima van las capas SIGWX en neón. Un relieve tan claro como el dato
-       compite con el dato, que es lo único que esta pantalla existe para
-       enseñar. El suelo sitúa; no puede gritar. */
+    /* De noche el relieve sube en OCRE sobre la tierra parda (30-nov-2026): es
+       lo que hace que Pirineos y Alpes se lean como en la EFB. Tope .55 de alfa:
+       más arriba competiría con las capas SIGWX, que son el dato. */
+    /* de día en la carta azul, el relieve sube en AZUL ACERO: el ocre sobre el
+       azul de SkyView parecía barro */
+    var RAMPA_AZUL = [
+      null,
+      'rgba(40,82,124,.05)', 'rgba(40,82,124,.08)', 'rgba(40,82,124,.11)',
+      'rgba(40,82,124,.14)', 'rgba(40,82,124,.17)', 'rgba(40,82,124,.20)',
+      'rgba(38,78,120,.23)', 'rgba(36,74,116,.26)', 'rgba(34,70,112,.29)',
+      'rgba(32,66,108,.32)', 'rgba(30,62,104,.35)', 'rgba(28,58,100,.38)',
+      'rgba(26,54,96,.40)',  'rgba(24,50,92,.42)',  'rgba(22,46,88,.44)'
+    ];
     var RAMPA_NOCHE = [
       null,
-      'rgba(74,120,170,.07)', 'rgba(78,125,175,.09)', 'rgba(83,130,180,.11)',
-      'rgba(88,136,185,.13)', 'rgba(94,142,190,.15)', 'rgba(100,148,195,.17)',
-      'rgba(106,154,200,.19)', 'rgba(113,161,205,.21)', 'rgba(120,168,210,.24)',
-      'rgba(127,175,214,.26)', 'rgba(135,182,218,.28)', 'rgba(143,189,222,.30)',
-      'rgba(151,196,226,.32)', 'rgba(159,203,230,.34)', 'rgba(167,210,234,.36)'
+      'rgba(150,118,74,.10)', 'rgba(156,122,76,.14)', 'rgba(162,127,79,.18)',
+      'rgba(168,132,82,.22)', 'rgba(174,137,85,.26)', 'rgba(180,142,88,.30)',
+      'rgba(186,147,91,.34)', 'rgba(192,152,94,.38)', 'rgba(198,157,97,.41)',
+      'rgba(204,162,100,.44)', 'rgba(210,167,103,.47)', 'rgba(216,172,106,.50)',
+      'rgba(222,177,109,.52)', 'rgba(228,182,112,.54)', 'rgba(234,187,115,.55)'
     ];
 
     /* ══ COSTAS · volver a coser lo que el antimeridiano partió ══
@@ -640,6 +725,8 @@ window.pilotosParseRoute = parseRouteWithNames;
        proyecciones. Se indexa por la propia tabla, así que si alguien la
        sustituye en caliente —lo hace el banco— la caché se rehace sola. */
     var _cajasIslas = { fuente: null, cajas: null };
+    /* La misma idea para las fronteras: caja en grados, una vez por tabla. */
+    var _cajasFront = { fuente: null, cajas: null };
 
     var _avisado = false;
     function costasUnidas(land) {
@@ -655,12 +742,13 @@ window.pilotosParseRoute = parseRouteWithNames;
     function relieveCapas(esDia) {
       var R = (typeof W !== 'undefined' && W.RELIEVE) || (typeof RELIEVE !== 'undefined' ? RELIEVE : null);
       if (!R || !R.capas || typeof document === 'undefined') return null;
-      var clave = esDia ? 'd' : 'n';
+      var azul = esDia && RUTA_MODO;
+      var clave = azul ? 'a' : esDia ? 'd' : 'n';
       if (_relCache[clave] !== undefined) return _relCache[clave];
       try {
         /* la rampa se descompone UNA vez: hacerlo por píxel serían cientos de
            miles de expresiones regulares para pintar un fondo. */
-        var rampa = (esDia ? RAMPA_DIA : RAMPA_NOCHE).map(function (c) {
+        var rampa = (azul ? RAMPA_AZUL : esDia ? RAMPA_DIA : RAMPA_NOCHE).map(function (c) {
           var m = c && /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(c);
           return m ? [+m[1], +m[2], +m[3], Math.round(+m[4] * 255)] : null;
         });
@@ -718,6 +806,7 @@ window.pilotosParseRoute = parseRouteWithNames;
     }
 
     var wrapRef = useRef(null);
+    var mandosRef = useRef(null);
     /* la cámara la ha movido el piloto: entonces un cambio de tamaño NO puede
        re-encuadrar por su cuenta y tirarle el zoom que acaba de hacer */
     var camTocada = useRef(false);
@@ -740,6 +829,15 @@ window.pilotosParseRoute = parseRouteWithNames;
       camRef.current.z = 1;            // vuelve a encuadrar sobre el leg nuevo
     } else if (legRef.current === null) {
       legRef.current = legKey;
+    }
+
+    /* si llega (o cambia) la ruta y el piloto no ha movido la cámara, se
+       vuelve a encuadrar sobre ella */
+    var rutaKeyRef = useRef('');
+    var rutaKey = route && route.pts ? route.pts.length + ':' + route.pts[0] + ':' + route.pts[route.pts.length - 1] : '';
+    if (rutaKeyRef.current !== rutaKey) {
+      rutaKeyRef.current = rutaKey;
+      if (!camTocada.current) camRef.current.z = 1;
     }
 
     var CRUISE = leg.cruiseFL || 360;
@@ -776,6 +874,239 @@ window.pilotosParseRoute = parseRouteWithNames;
       return null;
     }
 
+    /* ── EN RUTA · horas, nivel y datos ──────────────────────────────────── */
+    /* El nivel por defecto es el del crucero del leg, redondeado al de la lista. */
+    var R_CRZ = R_FLS.reduce(function (b, f) { return Math.abs(f - CRUISE) < Math.abs(b - CRUISE) ? f : b; }, R_FLS[0]);
+    var rFl = rFlSel || R_CRZ;
+    /* Las horas salen del leg: salida, +30, +1 h y llegada, en zulú. Sin horas
+       de verdad no se inventan: queda «AHORA». */
+    var R_HORAS = (function () {
+      var dS = /^\d{2}:\d{2}/.test(leg.std || '') && /^\d{4}-\d{2}-\d{2}$/.test(leg.date || '')
+        ? Date.parse(leg.date + 'T' + String(leg.std).slice(0, 5) + ':00Z') : NaN;
+      var dA = /^\d{2}:\d{2}/.test(leg.sta || '') && isFinite(dS)
+        ? Date.parse(leg.date + 'T' + String(leg.sta).slice(0, 5) + ':00Z') : NaN;
+      if (isFinite(dA) && dA < dS) dA += 86400000;
+      if (!isFinite(dS)) return [{ k: 'ahora', lbl: 'AHORA', ms: Date.now() }];
+      var out = [{ k: 'sal', lbl: 'SALIDA', hh: String(leg.std).slice(0, 5) + 'Z', ms: dS }];
+      if (!isFinite(dA) || dA - dS > 45 * 60000) out.push({ k: 'm30', lbl: '+30 MIN', ms: dS + 30 * 60000 });
+      if (!isFinite(dA) || dA - dS > 75 * 60000) out.push({ k: 'h1', lbl: '+1 H', ms: dS + 60 * 60000 });
+      if (isFinite(dA)) out.push({ k: 'lle', lbl: 'LLEGADA', hh: String(leg.sta).slice(0, 5) + 'Z', ms: dA });
+      return out;
+    })();
+    var rH = R_HORAS[Math.min(rHora, R_HORAS.length - 1)];
+    /* el vuelo de punta a punta, si se saben salida y llegada */
+    var rSpan = (R_HORAS.length > 1 && R_HORAS[0].k === 'sal' && R_HORAS[R_HORAS.length - 1].k === 'lle')
+      ? { a: R_HORAS[0].ms, b: R_HORAS[R_HORAS.length - 1].ms } : null;
+    if (rF != null && rSpan) rH = { k: 'vuelo', lbl: '', ms: rSpan.a + rF * (rSpan.b - rSpan.a) };
+    var rFrac = rSpan ? Math.max(0, Math.min(1, (rH.ms - rSpan.a) / (rSpan.b - rSpan.a))) : null;
+    /* el modelo sale cada 3 h: la clave de la descarga es la hora redondeada a 3 h */
+    var rClave = Math.round(rH.ms / 10800000);
+
+    /* Dos orígenes, el patrón de /api/ics: primero el servidor que sirve la
+       página (en beta es el de beta, que ya tiene la ruta) y después el
+       configurado. Una ruta nueva nace rota en beta si sólo se pregunta al de
+       producción. */
+    function rBases() {
+      var b = [], cfg = (typeof ldBackendUrl === 'function') ? ldBackendUrl() : '';
+      try { var hn = location.hostname;
+        if (/^https?:/.test(location.origin) && hn !== 'pilotos.aero' && hn !== 'www.pilotos.aero') b.push(location.origin); } catch (e) {}
+      if (cfg && b.indexOf(cfg) < 0) b.push(cfg);
+      return b;
+    }
+    function rPide(ruta, ms) {
+      var bases = rBases(), i = 0;
+      function una() {
+        if (i >= bases.length) return Promise.reject(new Error('sin respuesta'));
+        var base = bases[i++];
+        var ctl = window.AbortController ? new AbortController() : null;
+        var techo = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
+        return fetch(base + ruta, ctl ? { signal: ctl.signal } : {})
+          .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; }); })
+          .then(function (j) { clearTimeout(techo); if (j && j.ok) return j; throw new Error((j && j.error) || 'sin datos'); })
+          .catch(function (e) { clearTimeout(techo); if (i < bases.length) return una(); throw e; });
+      }
+      return una();
+    }
+    /* Se guarda lo último bajado: volando no hay red y esto tiene que seguir
+       valiendo. Y lo que sale de la copia SE DICE («SIN RED · DATOS DE…»). */
+    function rGuarda(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    function rLee(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+
+    useEffect(function () {
+      if (!RUTA_MODO) return;
+      var dead = false;
+      setRVtoErr(null);
+      var kc = 'pilotos_enruta_viento_' + rClave;
+      rPide('/api/wx/vientos?t=' + encodeURIComponent(new Date(rH.ms).toISOString()) + (nonce ? '&fresh=1' : ''), 45000)
+        .then(function (j) {
+          if (dead) return;
+          var v = { d: j, at: new Date().toISOString(), deCache: false };
+          setRVto(v);
+          /* sólo las dos últimas horas guardadas: son ~90 KB cada una */
+          try {
+            Object.keys(localStorage).filter(function (k) { return k.indexOf('pilotos_enruta_viento_') === 0 && k !== kc; })
+              .sort().slice(0, -1).forEach(function (k) { localStorage.removeItem(k); });
+          } catch (e) {}
+          rGuarda(kc, { d: j, at: v.at });
+        })
+        .catch(function (e) {
+          if (dead) return;
+          var c = rLee(kc);
+          if (c && c.d) setRVto({ d: c.d, at: c.at, deCache: true });
+          else { setRVto(null); setRVtoErr(e.message || 'sin conexión'); }
+        });
+      return function () { dead = true; };
+    }, [RUTA_MODO, rClave, nonce]);
+
+    useEffect(function () {
+      if (!RUTA_MODO) return;
+      var dead = false;
+      setRSigErr(null);
+      rPide('/api/wx/sigmet', 25000)
+        .then(function (j) {
+          if (dead) return;
+          var v = { d: j, at: new Date().toISOString(), deCache: false };
+          setRSig(v); rGuarda('pilotos_enruta_sigmet', { d: j, at: v.at });
+        })
+        .catch(function (e) {
+          if (dead) return;
+          var c = rLee('pilotos_enruta_sigmet');
+          if (c && c.d) setRSig({ d: c.d, at: c.at, deCache: true });
+          else { setRSig(null); setRSigErr(e.message || 'sin conexión'); }
+        });
+      return function () { dead = true; };
+    }, [RUTA_MODO, nonce]);
+
+    /* La capa de un FL, descodificada UNA vez por respuesta y nivel: son 3 bytes
+       por punto (dirección/2, kt, °C con signo; 255 kt = sin dato). */
+    var rCapaCache = useRef({});
+    function rCapa(fl) {
+      var d = rVto && rVto.d; if (!d || !d.capas || !d.capas[fl]) return null;
+      var c = rCapaCache.current;
+      if (c.src !== d) { rCapaCache.current = c = { src: d }; }
+      if (!c[fl]) {
+        var b64 = atob(d.capas[fl]), u = new Uint8Array(b64.length);
+        for (var i = 0; i < b64.length; i++) u[i] = b64.charCodeAt(i);
+        c[fl] = u;
+      }
+      return { g: d.grid, b: c[fl] };
+    }
+    function rEnPunto(fl, i, j) {
+      var c = rCapa(fl); if (!c || i < 0 || j < 0 || i >= c.g.ni || j >= c.g.nj) return null;
+      var o = (j * c.g.ni + i) * 3;
+      if (c.b[o + 1] === 255) return null;
+      var t = c.b[o + 2]; if (t > 127) t -= 256;
+      return { dir: c.b[o] * 2, kt: c.b[o + 1], t: t };
+    }
+    /* Los SIGMET vigentes A LA HORA ELEGIDA. Uno que acaba a las 10Z no se pinta
+       para un vuelo de las 14Z: sería un dato que ya no es. */
+    var rSigVivos = (rSig && rSig.d && rSig.d.sigmets || []).filter(function (s) {
+      var a = s.desde ? Date.parse(s.desde) : -Infinity, b = s.hasta ? Date.parse(s.hasta) : Infinity;
+      return rH.ms >= a && rH.ms <= b;
+    });
+    function rDentro(p, poly) {
+      var ins = false;
+      for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        var yi = poly[i][1], yj = poly[j][1];
+        if ((yi > p[1]) !== (yj > p[1]) &&
+            p[0] < (poly[j][0] - poly[i][0]) * (p[1] - yi) / (yj - yi) + poly[i][0]) ins = !ins;
+      }
+      return ins;
+    }
+
+    /* ══ VUELA LA RUTA · la ruta muestreada, con su viento ══
+       Cada ~20 NM: el rumbo del tramo y la COMPONENTE del viento del modelo a tu
+       nivel (− de cara, + de cola). De ahí salen el color de la ruta, el de la
+       pista de abajo, la media del resumen y lo que lleva el avión. */
+    function rRumbo(a, b) {
+      var r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r),
+          x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r);
+      return (Math.atan2(y, x) / r + 360) % 360;
+    }
+    function rNM(a, b) {
+      var r = Math.PI / 180, dl = (b[1] - a[1]) * r, dn = (b[0] - a[0]) * r;
+      var q = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dn / 2) * Math.sin(dn / 2);
+      return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(q)));
+    }
+    function rVientoEn(lon, lat) {
+      var c = rCapa(rFl); if (!c) return null;
+      return rEnPunto(rFl, Math.round((lon - c.g.lon0) / c.g.d), Math.round((c.g.lat0 - lat) / c.g.d));
+    }
+    function rMuestras() {
+      var pts = routePts(); if (!pts || pts.length < 2) return null;
+      var out = [], tot = 0;
+      for (var i = 1; i < pts.length; i++) {
+        var a = pts[i - 1], b = pts[i], d = rNM(a, b); if (!(d > 0)) continue;
+        var n = Math.max(1, Math.ceil(d / 20)), trk = rRumbo(a, b);
+        for (var k = 0; k < n; k++) {
+          var t0 = k / n, t1 = (k + 1) / n, tm = (t0 + t1) / 2;
+          var m = [a[0] + (b[0] - a[0]) * tm, a[1] + (b[1] - a[1]) * tm];
+          var w = rCap.viento ? rVientoEn(m[0], m[1]) : null;
+          out.push({ a: [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0], b: [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1],
+                     m: m, d0: tot + d * t0, d: d / n, trk: trk, w: w, seg: i - 1,
+                     comp: w ? -w.kt * Math.cos((w.dir - trk) * Math.PI / 180) : null });
+        }
+        tot += d;
+      }
+      if (!out.length) return null;
+      out.forEach(function (s) { s.f0 = s.d0 / tot; s.f1 = (s.d0 + s.d) / tot; });
+      return { s: out, tot: tot };
+    }
+    var RM = RUTA_MODO ? rMuestras() : null;
+    /* dónde está el avión, en la ruta */
+    var rAvion = null;
+    if (RM && rFrac != null) {
+      var sA = RM.s[RM.s.length - 1];
+      for (var ia = 0; ia < RM.s.length; ia++) if (rFrac <= RM.s[ia].f1) { sA = RM.s[ia]; break; }
+      var ta = sA.f1 > sA.f0 ? Math.max(0, Math.min(1, (rFrac - sA.f0) / (sA.f1 - sA.f0))) : 0;
+      rAvion = { p: [sA.a[0] + (sA.b[0] - sA.a[0]) * ta, sA.a[1] + (sA.b[1] - sA.a[1]) * ta], trk: sA.trk, w: sA.w, comp: sA.comp };
+    }
+    /* el nombre del punto del OFP más cercano por detrás y por delante de un tramo */
+    function rTramo(i0, i1) {
+      var nm = route && route.names; if (!nm) return null;
+      var de = null, aa = null;
+      for (var x = Math.min(i0, nm.length - 1); x >= 0 && !de; x--) if (nm[x]) de = nm[x];
+      for (var y = Math.min(i1, nm.length - 1); y < nm.length && !aa; y++) if (nm[y]) aa = nm[y];
+      return de && aa && de !== aa ? de + ' → ' + aa : (de || aa);
+    }
+    /* ══ EL RESUMEN del vuelo, de una línea: viento medio, SIGMET y SIGWX que
+       de verdad tocan la ruta. Cada chip lleva al avión a ese sitio. ══ */
+    var rResumen = (function () {
+      var R = { viento: null, sigmet: [], sigwx: [] };
+      if (!RM) return R;
+      var con = RM.s.filter(function (s) { return s.comp != null; });
+      if (con.length) {
+        var sw = 0, sd = 0, peor = con[0];
+        con.forEach(function (s) { sw += s.comp * s.d; sd += s.d; if (s.comp < peor.comp) peor = s; });
+        R.viento = { media: sw / sd, peorF: (peor.f0 + peor.f1) / 2 };
+      }
+      if (rCap.sigmet) rSigVivos.forEach(function (sg) {
+        var dentro = RM.s.filter(function (s) { return rDentro(s.m, sg.pts); });
+        if (!dentro.length) return;
+        R.sigmet.push({ s: sg, f: dentro[0].f0, tramo: rTramo(dentro[0].seg, dentro[dentro.length - 1].seg + 1) });
+      });
+      if (rCap.sigwx && data && data.layers) {
+        var flRef = rFl;
+        [['CB', 'CB'], ['TURB', 'TURB'], ['ICING', 'ICING']].forEach(function (kk) {
+          (data.layers[kk[0]] || []).forEach(function (f) {
+            var ring = f && f.c && f.c[0]; if (!ring || ring.length < 3) return;
+            var dentro = RM.s.filter(function (s) { return rDentro(s.m, ring); });
+            if (!dentro.length) return;
+            var p = f.p || {}, top = flNum(p.top), toca = affects(p, kk[0], flRef);
+            var sev = /SEV/i.test(p.severity || '');
+            var txt = kk[0] === 'CB' ? 'CB' + (top ? ' ' + (window.t ? window.t('tope') : 'tope') + ' FL' + top : '')
+                    : kk[0] === 'TURB' ? 'TURB ' + (sev ? 'SEV' : 'MOD') + ' ' + bandTxt(p, 'TURB')
+                    : (window.t ? window.t('HIELO') : 'HIELO') + ' ' + (sev ? 'SEV' : 'MOD') + ' ' + bandTxt(p, 'ICING');
+            if (toca) txt += ' · ' + (window.t ? window.t('a tu nivel') : 'a tu nivel');
+            R.sigwx.push({ k: kk[0], f: dentro[0].f0, toca: toca, txt: txt, tramo: rTramo(dentro[0].seg, dentro[dentro.length - 1].seg + 1) });
+          });
+        });
+        R.sigwx.sort(function (a, b) { return (b.toca ? 1 : 0) - (a.toca ? 1 : 0) || a.f - b.f; });
+        R.sigwx = R.sigwx.slice(0, 3);
+      }
+      return R;
+    })();
+
     /* ── 1 · SIGWX ── */
     useEffect(function () {
       var dead = false;
@@ -803,7 +1134,7 @@ window.pilotosParseRoute = parseRouteWithNames;
        haya tocado el selector: a partir de ahí manda él. */
     var hourTouched = useRef(false);
     useEffect(function () {
-      if (!data || hourTouched.current || !leg.std) return;
+      if (RUTA_MODO || !data || hourTouched.current || !leg.std) return;
       var hm = String(leg.std).replace(':', '').padStart(4, '0');
       var cyc = data.cycle || '';
       if (cyc.length < 11) return;
@@ -820,6 +1151,20 @@ window.pilotosParseRoute = parseRouteWithNames;
       });
       if (best !== hour) setHour(best);
     }, [data && data.cycle, leg.std]);
+    /* En la carta única la hora es UNA: la del vuelo que elige el piloto abajo
+       (salida, +30, +1 h, llegada). El SIGWX sale del pronóstico más cercano. */
+    useEffect(function () {
+      if (!RUTA_MODO || !data) return;
+      var cyc = data.cycle || '';
+      if (cyc.length < 11) return;
+      var cycMs = Date.UTC(+cyc.slice(0, 4), +cyc.slice(4, 6) - 1, +cyc.slice(6, 8), +cyc.slice(9, 11));
+      var best = HOURS[0], bd = Infinity;
+      HOURS.forEach(function (H) {
+        var d = Math.abs((cycMs + H * 3600000) - rH.ms);
+        if (d < bd) { bd = d; best = H; }
+      });
+      if (best !== hour) setHour(best);
+    }, [RUTA_MODO, data && data.cycle, rH.ms]);
 
     /* ── 1b · Frentes de superficie ──
        Van aparte del SIGWX porque son OTRO producto: el de alto nivel no lleva
@@ -830,6 +1175,7 @@ window.pilotosParseRoute = parseRouteWithNames;
        Con techo (Beta.993): la primera lectura de una carta nueva tarda ~2 s en
        el servidor, y el servidor corta sus descargas a los 25 s. */
     useEffect(function () {
+      if (RUTA_MODO && !rCap.frentes) return;   // en la carta única, sólo con la capa encendida
       var dead = false;
       var ctl = window.AbortController ? new AbortController() : null;
       var techo = setTimeout(function () { if (ctl) ctl.abort(); }, FRONTS_TECHO_MS);
@@ -854,7 +1200,7 @@ window.pilotosParseRoute = parseRouteWithNames;
         .catch(function () {})
         .then(function () { clearTimeout(techo); });
       return function () { dead = true; clearTimeout(techo); };
-    }, [nonce]);
+    }, [nonce, RUTA_MODO && rCap.frentes]);
 
     /* ── 2 · Ruta ──
        Prioridad: base de rutas de la compañía → traza ADS-B real → gran círculo.
@@ -918,9 +1264,14 @@ window.pilotosParseRoute = parseRouteWithNames;
     }
 
     /* ── pintado ── */
+    /* Encuadre por defecto: la RUTA cuando la hay (OFP, base de rutas, ADS-B o
+       pegada); sin ruta, Europa entera. La recta estimada entre aeropuertos no
+       manda el encuadre: sin ruta de verdad lo útil es ver el continente. */
+    var EUROPA = [[-12, 34], [32, 62]];
     function fit() {
-      var cam = camRef.current, pts = routePts();
-      if (!pts || !cam.W) return;
+      var cam = camRef.current;
+      var pts = (route && route.pts && route.pts.length > 1) ? route.pts : EUROPA;
+      if (!cam.W) return;
       var lo = pts.map(function (p) { return p[0]; }),
           la = pts.map(function (p) { return my(p[1]); });
       var w = Math.max.apply(null, lo) - Math.min.apply(null, lo),
@@ -1369,6 +1720,169 @@ window.pilotosParseRoute = parseRouteWithNames;
         }
       }
 
+      /* ══ FRONTERAS Y CIUDADES · dato de referencia (30-nov-2026) ══
+         «Lyon, Marseille, Munich…»: comparando con la EFB del iPad, en esta
+         carta sólo había costa y había que ADIVINAR dónde caía una tormenta.
+         Fronteras y ciudades salen de `public/js/mapa-ref.js` (Natural Earth,
+         dominio público), en el precacheo: volando sin red tienen que estar.
+
+         · Van DEBAJO de las capas SIGWX: sitúan, no pueden tapar el dato.
+         · Las ciudades llegan ordenadas por importancia y se pintan en ese
+           orden; la que CHOCA con una ya puesta se calla — mejor una menos que
+           dos ilegibles (la regla del mapa del logbook).
+         · Antes de ninguna se RESERVA el sitio de los aeropuertos del vuelo y
+           de los puntos de la ruta: «Barcelona» pegado a BCN dice lo mismo dos
+           veces y además le quita el sitio al dato que importa.
+         · Y hay un TOPE por superficie: con la carta entera, sin él salen
+           setenta nombres y la carta se convierte en un atlas. */
+      var REF = (day && RUTA_MODO)
+        ? { fr: 'rgba(255,255,255,.55)', tx: '#0C1B33', halo: 'rgba(255,255,255,.85)', pt: '#0C1B33' }
+        : day
+        ? { fr: 'rgba(92,64,34,.46)', tx: '#33240F', halo: 'rgba(255,255,255,.88)', pt: '#5B4426' }
+        : { fr: 'rgba(255,226,180,.40)', tx: '#F2E6CC', halo: 'rgba(3,10,24,.88)', pt: '#E8D6B0' };
+      var mXr = (W / 2) / (cam.sc * cam.z), mYr = (H / 2) / (cam.sc * cam.z);
+      var vwLo0 = cam.lon - mXr - 0.5, vwLo1 = cam.lon + mXr + 0.5;
+      var vwLa0 = unmy(my(cam.lat) - mYr) - 0.5, vwLa1 = unmy(my(cam.lat) + mYr) + 0.5;
+
+      var fronteras = window.PILOTOS_FRONTERAS, nFront = 0;
+      if (fronteras && fronteras.length) {
+        if (_cajasFront.fuente !== fronteras) {
+          _cajasFront.cajas = fronteras.map(function (ln) {
+            var a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+            ln.forEach(function (q) { a0 = Math.min(a0, q[0]); a1 = Math.max(a1, q[0]); b0 = Math.min(b0, q[1]); b1 = Math.max(b1, q[1]); });
+            return [a0, a1, b0, b1];
+          });
+          _cajasFront.fuente = fronteras;
+        }
+        ctx.save();
+        ctx.strokeStyle = REF.fr; ctx.lineWidth = 0.9; ctx.lineJoin = 'round';
+        ctx.setLineDash([5, 2.5]);
+        ctx.beginPath();
+        for (var fi = 0; fi < fronteras.length; fi++) {
+          var cf = _cajasFront.cajas[fi];
+          if (cf[1] < vwLo0 || cf[0] > vwLo1 || cf[3] < vwLa0 || cf[2] > vwLa1) continue;
+          nFront++;
+          var lnF = fronteras[fi];
+          for (var fk = 0; fk < lnF.length; fk++) {
+            var qf = P(lnF[fk][0], lnF[fk][1]);
+            if (fk === 0) ctx.moveTo(qf[0], qf[1]); else ctx.lineTo(qf[0], qf[1]);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      var OCUPA = [];
+      /* Los mandos que flotan DENTRO del mapa (banda, hora, zoom, sello, capas)
+         también ocupan: un nombre debajo de un botón no se lee. Son hijos
+         directos del contenedor del lienzo; se miden en el mismo espacio que
+         `W`/`H` (los dos salen de getBoundingClientRect). */
+      /* ⚠ Medir los mandos son N getBoundingClientRect, o sea un layout por
+         fotograma del gesto: con el dedo moviéndose se reutiliza la última medida
+         (los mandos no se mueven mientras arrastras el mapa). */
+      if (arrastrando && mandosRef.current) OCUPA = mandosRef.current.slice();
+      else try {
+        var cvR = cv.getBoundingClientRect(), hijos = cv.parentElement ? cv.parentElement.children : [];
+        for (var hi = 0; hi < hijos.length; hi++) {
+          if (hijos[hi] === cv) continue;
+          var hr = hijos[hi].getBoundingClientRect();
+          if (!hr.width || !hr.height || (hr.width > cvR.width * 0.9 && hr.height > cvR.height * 0.5)) continue;
+          OCUPA.push([hr.left - cvR.left - 4, hr.top - cvR.top - 4, hr.right - cvR.left + 4, hr.bottom - cvR.top + 4]);
+        }
+      } catch (e) {}
+      if (!arrastrando) mandosRef.current = OCUPA.slice();
+      /* sólo los mandos: el viento de EN RUTA se aparta de ellos, no de las ciudades */
+      var MANDOS = OCUPA.slice();
+      function choca(r) {
+        for (var oi = 0; oi < OCUPA.length; oi++) {
+          var o = OCUPA[oi];
+          if (r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]) return true;
+        }
+        return false;
+      }
+      [depC, arrC].forEach(function (c) {
+        if (!c) return; var q = P(c[0], c[1]);
+        OCUPA.push([q[0] - 14, q[1] - 14, q[0] + 54, q[1] + 14]);
+      });
+      /* Las cajas de los puntos de la ruta se COLOCAN aquí, antes que las
+         ciudades: arriba a la derecha; si choca con otra caja de la ruta,
+         abajo a la derecha, luego a la izquierda; y si no cabe en ningún lado,
+         el punto se queda sin nombre (con el aro, que sigue diciendo que es un
+         punto del plan). Puntos seguidos a pocas millas —AGN, SECHE, EVNAM—
+         apilaban las cajas una encima de otra y no se leía ninguna. */
+      var CAJAS_RUTA = {};
+      if (route && route.pts && route.names) {
+        ctx.font = '700 9px ' + mono;
+        var cajasR = [];
+        var chocaR = function (r) {
+          for (var ri2 = 0; ri2 < cajasR.length; ri2++) {
+            var o2 = cajasR[ri2];
+            if (r[0] < o2[2] && r[2] > o2[0] && r[1] < o2[3] && r[3] > o2[1]) return true;
+          }
+          return false;
+        };
+        route.pts.forEach(function (pt, i) {
+          var q = P(pt[0], pt[1]);
+          cajasR.push([q[0] - 5, q[1] - 5, q[0] + 5, q[1] + 5]);   // el aro
+        });
+        route.pts.forEach(function (pt, i) {
+          var nmP = route.names[i]; if (!nmP) return;
+          var q = P(pt[0], pt[1]);
+          if (q[0] < -20 || q[0] > W + 20 || q[1] < -20 || q[1] > H + 20) return;
+          var bw = ctx.measureText(nmP).width + 8, bh = 13;
+          var opciones = [[q[0] + 7, q[1] - 15], [q[0] + 7, q[1] + 3], [q[0] - 7 - bw, q[1] - 15], [q[0] - 7 - bw, q[1] + 3]];
+          for (var oi2 = 0; oi2 < opciones.length; oi2++) {
+            var r2 = [opciones[oi2][0], opciones[oi2][1], opciones[oi2][0] + bw, opciones[oi2][1] + bh];
+            if (!chocaR(r2)) { cajasR.push(r2); CAJAS_RUTA[i] = r2; OCUPA.push([r2[0] - 3, r2[1] - 3, r2[2] + 3, r2[3] + 3]); break; }
+          }
+        });
+        cajasR.length = 0;
+      }
+
+      var ciudades = window.PILOTOS_CIUDADES, pintadas = [];
+      if (ciudades && ciudades.length) {
+        var enIng = (window.pilotosLang === 'en') ||
+          (document.documentElement.lang || '').toLowerCase().indexOf('en') === 0;
+        var tope = Math.max(8, Math.round(W * H / 13000));
+        ctx.save();
+        ctx.textBaseline = 'middle';
+        for (var ki = 0; ki < ciudades.length && pintadas.length < tope; ki++) {
+          var cc = ciudades[ki];
+          if (cc[0] < vwLo0 || cc[0] > vwLo1 || cc[1] < vwLa0 || cc[1] > vwLa1) continue;
+          var qc = P(cc[0], cc[1]);
+          if (qc[0] < 4 || qc[0] > W - 4 || qc[1] < 10 || qc[1] > H - 10) continue;
+          var nomC = enIng ? cc[2] : cc[3], capital = cc[5] === 1;
+          ctx.font = (capital ? '700 ' : '600 ') + '10px ' + sans;
+          var anC = ctx.measureText(nomC).width;
+          /* a la derecha del punto; si choca o se sale, a la izquierda */
+          var rD = [qc[0] - 4, qc[1] - 8, qc[0] + 7 + anC + 4, qc[1] + 8];
+          var rI = [qc[0] - 7 - anC - 4, qc[1] - 8, qc[0] + 4, qc[1] + 8];
+          var lado = 0;
+          if (rD[2] < W - 2 && !choca(rD)) lado = 1;
+          else if (rI[0] > 2 && !choca(rI)) lado = -1;
+          if (!lado) continue;
+          var rr = lado > 0 ? rD : rI;
+          OCUPA.push([rr[0] - 10, rr[1] - 5, rr[2] + 10, rr[3] + 5]);
+          ctx.fillStyle = REF.pt;
+          ctx.beginPath();
+          if (capital) ctx.rect(qc[0] - 2.4, qc[1] - 2.4, 4.8, 4.8);
+          else ctx.arc(qc[0], qc[1], 2, 0, 7);
+          ctx.fill();
+          var tx = lado > 0 ? qc[0] + 7 : qc[0] - 7 - anC;
+          ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = REF.halo;
+          ctx.strokeText(nomC, tx, qc[1]);
+          ctx.fillStyle = REF.tx; ctx.fillText(nomC, tx, qc[1]);
+          pintadas.push({ n: nomC, x: Math.round(qc[0]), y: Math.round(qc[1]), tx: Math.round(tx), w: Math.round(anC) });
+        }
+        ctx.restore();
+      }
+      /* Lo PINTADO, para el banco (como SIGWX_ROTULOS). */
+      try {
+        window.SIGWX_REF = { ciudades: pintadas, fronteras: nFront, tope: Math.max(8, Math.round(W * H / 13000)),
+          cajasRuta: Object.keys(CAJAS_RUTA).map(function (k) { return { i: +k, n: route.names[k], r: CAJAS_RUTA[k].map(Math.round) }; }),
+          ocupado: OCUPA.map(function (r) { return r.map(Math.round); }) };
+      } catch (e) {}
+
       /* ── frentes de superficie, con la simbología de la carta ──
          Triángulos al lado del avance en el frío, semicírculos en el cálido,
          alternados en el ocluido, y enfrentados en el estacionario. */
@@ -1514,7 +2028,7 @@ window.pilotosParseRoute = parseRouteWithNames;
       /* Las capas SIGWX sólo en ALTO. Ojo: NO se puede salir aquí con return,
          porque la ruta y los aeropuertos se pintan más abajo y desaparecerían
          mientras cargan los datos. */
-      var L = (band === 'high' && data) ? (data.layers || {}) : {};
+      var L = (band === 'high' && data && (!RUTA_MODO || rCap.sigwx)) ? (data.layers || {}) : {};
 
       /* áreas: engelamiento y turbulencia */
       ['ICING', 'TURB'].forEach(function (key) {
@@ -1682,54 +2196,219 @@ window.pilotosParseRoute = parseRouteWithNames;
         });
       });
 
-      /* ruta y aeropuertos */
+      /* ══ EN RUTA · SIGMET y viento ══════════════════════════════════════
+         Debajo de la ruta (la ruta del piloto manda) y encima del mapa. */
+      var R_PINTADO = { barbas: 0, sigmets: 0, dentro: 0 };
+      if (RUTA_MODO && rCap.sigmet) {
+        var colSg = day ? '#B93815' : '#FF7A59';
+        rSigVivos.forEach(function (s) {
+          path(s.pts, true);
+          ctx.fillStyle = colSg + '1c'; ctx.fill();
+          ctx.setLineDash([7, 5]);
+          ctx.strokeStyle = colSg; ctx.lineWidth = 2;
+          brillo(colSg, 8); ctx.stroke(); sinBrillo();
+          ctx.setLineDash([]);
+          var ran = anclaVisible(s.pts);
+          if (ran) {
+            R_PINTADO.sigmets++;
+            rotulo(ran.c[0], ran.c[1], 'SIGMET ' + (s.fir || '') + (s.serie ? ' ' + s.serie : '') +
+              ' · ' + [s.qual, s.hazard].filter(Boolean).join(' ') + (s.top ? ' · FL' + s.top : ''), colSg, 9);
+          }
+        });
+      }
+      if (RUTA_MODO && rCap.viento) {
+        var rcap = rCapa(rFl);
+        if (rcap) {
+          var rg = rcap.g, pxg = cam.sc * cam.z;                 // píxeles por grado
+          /* una barba cada ~46 px (la densidad de la maqueta); el paso va por índice ABSOLUTO de la rejilla,
+             así que al arrastrar no saltan de sitio */
+          var paso = Math.max(1, Math.ceil(46 / (pxg * rg.d)));
+          /* en vertical Mercator ESTIRA (~1/cos lat): con el mismo paso las filas
+             salían a 90 px y el móvil girado se quedaba con tres filas sueltas.
+             Paso propio para las filas, con la latitud media de la rejilla
+             (constante: el paso sigue siendo por índice absoluto) */
+          var pasoJ = Math.max(1, Math.ceil(54 * Math.cos(48 * Math.PI / 180) / (pxg * rg.d)));
+          var colV = day
+            ? function (k) { return k >= 100 ? '#B45309' : k >= 60 ? '#7C6A00' : '#2F6F1A'; }
+            : function (k) { return k >= 100 ? '#FFC24D' : k >= 60 ? '#E4F264' : '#A8EB7A'; };
+          var halo = day ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.65)';
+          ctx.save();
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          for (var gj = 0; gj < rg.nj; gj += pasoJ) {
+            for (var gi = 0; gi < rg.ni; gi += paso) {
+              var rw = rEnPunto(rFl, gi, gj); if (!rw) continue;
+              var rq = P(rg.lon0 + gi * rg.d, rg.lat0 - gj * rg.d);
+              if (rq[0] < 14 || rq[0] > W - 14 || rq[1] < 22 || rq[1] > H - 14) continue;
+              var rcaja = [rq[0] - 16, rq[1] - 30, rq[0] + 30, rq[1] + 18], tapa = false;
+              for (var mi = 0; mi < MANDOS.length; mi++) {
+                var rm = MANDOS[mi];
+                if (rcaja[0] < rm[2] && rcaja[2] > rm[0] && rcaja[1] < rm[3] && rcaja[3] > rm[1]) { tapa = true; break; }
+              }
+              if (tapa) continue;
+              R_PINTADO.barbas++;
+              /* barba OACI: el asta apunta hacia DONDE VIENE el viento; banderola
+                 50 kt, pluma 10, media 5, plumas a la izquierda del asta (HN) */
+              var Lb = 24, k5 = Math.round(rw.kt / 5) * 5, rcol = colV(rw.kt);
+              ctx.save();
+              ctx.translate(rq[0], rq[1]);
+              ctx.rotate(rw.dir * Math.PI / 180);
+              var traza = function () {
+                var y = -Lb, s = k5;
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -Lb);
+                var bnd = [];
+                while (s >= 50) { bnd.push(y); y += 8; s -= 50; }
+                while (s >= 10) { ctx.moveTo(0, y); ctx.lineTo(10, y - 5); y += 4; s -= 10; }
+                if (s >= 5) { if (y === -Lb) y += 4; ctx.moveTo(0, y); ctx.lineTo(5, y - 2.5); }
+                return bnd;
+              };
+              /* con el dedo moviéndose, sólo la barba: el halo y el texto son lo
+                 caro (cientos de trazos y de fillText por fotograma) y vuelven al
+                 soltar */
+              var bandas = traza();
+              if (!arrastrando) {
+                ctx.strokeStyle = halo; ctx.lineWidth = 3.4; ctx.stroke();
+                bandas.forEach(function (y) {
+                  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(10, y + 3.5); ctx.lineTo(0, y + 7); ctx.closePath();
+                  ctx.fillStyle = halo; ctx.lineWidth = 2; ctx.strokeStyle = halo; ctx.stroke(); ctx.fill();
+                });
+                traza();
+              }
+              ctx.strokeStyle = rcol; ctx.lineWidth = 1.7; ctx.stroke();
+              bandas.forEach(function (y) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(10, y + 3.5); ctx.lineTo(0, y + 7); ctx.closePath();
+                ctx.fillStyle = rcol; ctx.fill();
+              });
+              ctx.restore();
+              ctx.fillStyle = rcol; ctx.beginPath(); ctx.arc(rq[0], rq[1], 2.1, 0, 7); ctx.fill();
+              if (arrastrando) continue;
+              var tT = (rw.t > 0 ? '+' : '') + rw.t;
+              ctx.font = '700 9.5px ' + mono;
+              ctx.lineWidth = 3; ctx.strokeStyle = REF.halo; ctx.strokeText(tT, rq[0] + 5, rq[1] + 14);
+              ctx.fillStyle = REF.tx; ctx.fillText(tT, rq[0] + 5, rq[1] + 14);
+            }
+          }
+          ctx.restore();
+        }
+        if (rPto) {
+          var qs = P(rPto.lon, rPto.lat);
+          ctx.strokeStyle = day ? '#0E7490' : '#46E3F2'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(qs[0], qs[1], 15, 0, 7); ctx.stroke();
+        }
+      }
+      try { if (RUTA_MODO) window.SIGWX_ENRUTA = { fl: rFl, hora: rH.k, ms: rH.ms, f: rFrac, pintado: R_PINTADO,
+        avion: rAvion ? { lon: rAvion.p[0], lat: rAvion.p[1], trk: Math.round(rAvion.trk), comp: rAvion.comp == null ? null : Math.round(rAvion.comp) } : null,
+        media: rResumen.viento ? Math.round(rResumen.viento.media) : null,
+        resumen: { sigmet: rResumen.sigmet.length, sigwx: rResumen.sigwx.map(function (x) { return x.k; }) } }; } catch (e) {}
+
+      /* ruta y aeropuertos
+         ★ 30-nov-2026, como la EFB del iPad: la ruta de verdad (OFP, base de la
+         compañía o traza ADS-B) va MAGENTA, gruesa y con cada punto en su caja;
+         la recta entre aeropuertos sigue de TRAZOS y en otro color, y además lo
+         DICE en el propio mapa — sin rótulo, una recta estimada y una ruta con
+         puntos sólo se distinguían por el estilo de línea. */
+      /* ★ VUELA LA RUTA: la ruta lleva DEBAJO una banda con el color del viento
+         a tu nivel — ámbar de cara, verde de cola. La línea magenta va encima. */
+      if (RUTA_MODO && RM && rCap.viento) {
+        ctx.save(); ctx.lineCap = 'round';
+        RM.s.forEach(function (sg) {
+          if (sg.comp == null) return;
+          var c = sg.comp <= -15 ? (day ? '#D97706' : '#FFB020') : sg.comp >= 15 ? (day ? '#047857' : '#2BE5A0') : (day ? '#A16207' : '#E4F264');
+          var q0 = P(sg.a[0], sg.a[1]), q1 = P(sg.b[0], sg.b[1]);
+          ctx.globalAlpha = day ? 0.5 : 0.38;
+          ctx.strokeStyle = c; ctx.lineWidth = 15;
+          ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke();
+        });
+        ctx.restore();
+      }
       var pts = routePts();
       if (pts) {
         var isGc = !(route && route.pts);
-        ctx.setLineDash(isGc ? [6, 4] : []);
+        var colGc = day ? '#0369a1' : T.cyan;
+        ctx.setLineDash(isGc ? [7, 5] : []);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         path(pts, false);
-        ctx.strokeStyle = day ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.5)';
-        ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.stroke();
+        ctx.strokeStyle = day ? 'rgba(255,255,255,.85)' : 'rgba(0,0,0,.62)';
+        ctx.lineWidth = isGc ? 6 : 8; ctx.stroke();
         path(pts, false);
-        /* NARANJA Y CONTINUA cuando hay puntos de verdad —los del plan de vuelo,
-           la base de rutas o la traza ADS-B—, que es como la pinta la carta de
-           ruta del iPad. El gran círculo se queda AZUL Y DE TRAZOS a propósito:
-           no es tu ruta, es una recta entre los dos aeropuertos, y las dos cosas
-           no pueden verse igual. */
-        ctx.strokeStyle = isGc ? (day ? '#0369a1' : T.cyan) : RUTA;
-        ctx.lineWidth = isGc ? 2.2 : 2.8; ctx.stroke();
+        if (!isGc && !day) brillo(RUTA, 10);
+        ctx.strokeStyle = isGc ? colGc : RUTA;
+        ctx.lineWidth = isGc ? 2.4 : 3.6; ctx.stroke();
+        if (!isGc && !day) sinBrillo();
         ctx.setLineDash([]);
 
+        if (isGc) {
+          /* el rótulo, a mitad de la recta y en su color */
+          var qm = P(pts[Math.floor(pts.length / 2)][0], pts[Math.floor(pts.length / 2)][1]);
+          if (qm[0] > 0 && qm[0] < W && qm[1] > 0 && qm[1] < H)
+            rotulo(qm[0], qm[1] - 14, (window.t ? window.t('RECTA ESTIMADA · SIN RUTA DEL OFP') : 'RECTA ESTIMADA · SIN RUTA DEL OFP'), colGc, 8);
+        }
+
         /* ── puntos del plan de vuelo ──
-           Si la ruta trae nombres (OFP pegado o base de la compañía) se pintan
-           con su identificador; si no, sólo el vértice. */
+           Con nombre (OFP pegado o base de la compañía): aro con el punto
+           dentro y el identificador en su caja con borde magenta. Sin nombre,
+           sólo el vértice. */
         var nm = route && route.names;
-        var wCol = RUTA;
         if (!isGc) pts.forEach(function (p, i) {
           var q = P(p[0], p[1]);
           if (q[0] < -20 || q[0] > W + 20 || q[1] < -20 || q[1] > H + 20) return;
           var label = nm && nm[i];
-          ctx.fillStyle = wCol;
-          ctx.beginPath(); ctx.arc(q[0], q[1], label ? 3 : 1.7, 0, 7); ctx.fill();
-          if (!label) return;
-          ctx.font = '700 7px ' + mono;
-          var tw = ctx.measureText(label).width;
+          if (!label) {
+            ctx.fillStyle = RUTA;
+            ctx.beginPath(); ctx.arc(q[0], q[1], 2, 0, 7); ctx.fill();
+            return;
+          }
           ctx.fillStyle = boxBg();
-          ctx.fillRect(q[0] + 5, q[1] - 9, tw + 5, 11);
-          ctx.fillStyle = wCol;
-          ctx.fillText(label, q[0] + 7.5, q[1] - 1);
+          ctx.beginPath(); ctx.arc(q[0], q[1], 4.6, 0, 7); ctx.fill();
+          ctx.strokeStyle = RUTA; ctx.lineWidth = 1.8; ctx.stroke();
+          ctx.fillStyle = RUTA;
+          ctx.beginPath(); ctx.arc(q[0], q[1], 1.6, 0, 7); ctx.fill();
+          var cajaP = CAJAS_RUTA[i];
+          if (!cajaP) return;             // no cabía: se queda el aro sin nombre
+          ctx.font = '700 9px ' + mono;
+          var bx = cajaP[0], by = cajaP[1], bw2 = cajaP[2] - cajaP[0];
+          ctx.fillStyle = boxBg();
+          ctx.fillRect(bx, by, bw2, 13);
+          ctx.strokeStyle = RUTA; ctx.lineWidth = 1;
+          ctx.strokeRect(bx + 0.5, by + 0.5, bw2 - 1, 12);
+          ctx.fillStyle = day ? '#0b2138' : T.tx1;
+          ctx.fillText(label, bx + 4, by + 10);
         });
       }
       [[leg.dep, depC], [leg.arr, arrC]].forEach(function (a) {
         if (!a[1]) return;
         var q = P(a[1][0], a[1][1]);
-        ctx.strokeStyle = day ? '#0b2138' : T.tx1; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.stroke();
-        ctx.fillStyle = day ? '#0b2138' : T.tx1;
+        var colA = day ? '#0b2138' : T.tx1;
+        ctx.fillStyle = boxBg();
+        ctx.beginPath(); ctx.arc(q[0], q[1], 6.5, 0, 7); ctx.fill();
+        ctx.strokeStyle = colA; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(q[0], q[1], 5.5, 0, 7); ctx.stroke();
+        ctx.fillStyle = colA;
         ctx.beginPath(); ctx.arc(q[0], q[1], 2, 0, 7); ctx.fill();
-        ctx.font = '700 9px ' + sans; ctx.fillText(a[0] || '', q[0] + 8, q[1] + 3.5);
+        ctx.font = '700 10px ' + sans;
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = REF.halo;
+        ctx.strokeText(a[0] || '', q[0] + 9, q[1] + 3.5);
+        ctx.fillText(a[0] || '', q[0] + 9, q[1] + 3.5);
       });
 
+      /* ★ el AVIÓN, en el momento elegido abajo, con el morro en el rumbo */
+      if (RUTA_MODO && rAvion) {
+        var qa = P(rAvion.p[0], rAvion.p[1]);
+        ctx.save();
+        ctx.translate(qa[0], qa[1]);
+        ctx.fillStyle = day ? 'rgba(14,21,36,.28)' : 'rgba(70,227,242,.20)';
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.fill();
+        ctx.rotate(rAvion.trk * Math.PI / 180);
+        var pa = new Path2D(AVION_D);
+        if (!day && !arrastrando) brillo('#46E3F2', 12);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill(pa);
+        sinBrillo();
+        ctx.strokeStyle = '#020812'; ctx.lineWidth = 1.2; ctx.stroke(pa);
+        ctx.restore();
+        var hh = new Date(rH.ms), hz = ('0' + hh.getUTCHours()).slice(-2) + ':' + ('0' + hh.getUTCMinutes()).slice(-2) + 'Z';
+        var cTxt = rAvion.w ? ' · ' + ('00' + rAvion.w.dir).slice(-3) + '°/' + rAvion.w.kt + ' kt · ' +
+          (rAvion.comp >= 0 ? '+' : '−') + Math.abs(Math.round(rAvion.comp)) + ' kt' : '';
+        rotulo(qa[0], qa[1] - 34, hz + ' · FL' + rFl + cTxt, day ? '#0b2138' : '#46E3F2', 10);
+      }
       pintaRotulos();      // lo último: ninguna línea cruza un dato
     }
 
@@ -1757,9 +2436,15 @@ window.pilotosParseRoute = parseRouteWithNames;
        y la versión anterior sólo miraba `sticky|fixed`: devolvía 0 y esta
        carta se dibujaba por DEBAJO de la barra. */
     function mide() {
-      var el = wrapRef.current; if (!el || full) return;
+      var el = wrapRef.current; if (!el) return;
+      /* en pantalla completa el ancho es el de la pantalla: sin medirlo, el
+         móvil girado se quedaba con la maqueta de VERTICAL (393 px) */
+      if (full) { var aw = el.clientWidth || window.innerWidth;
+        setRAncho(function (prev) { return Math.abs(prev - aw) > 2 ? aw : prev; }); return; }
       var v = window.svAltoLibre(el, 200);
       setAlto(function (prev) { return Math.abs(prev - v) > 2 ? v : prev; });
+      var an = el.clientWidth;
+      if (an) setRAncho(function (prev) { return Math.abs(prev - an) > 2 ? an : prev; });
     }
     useEffect(function () { mide(); });
     useEffect(function () {
@@ -1783,10 +2468,15 @@ window.pilotosParseRoute = parseRouteWithNames;
 
     /* zoom ANCLADO a un punto de la pantalla: sin anclar, el trozo de carta que
        el piloto está mirando se le escapa de debajo de los dedos. */
+    /* Tope del zoom en px por grado. Era 64, y en un iPad la ruta BCN-LGW ya
+       abre a ~32 px/°: sólo se podía acercar el doble («no se amplía»,
+       30-nov-2026). 400 px/° son ~7 px por milla: lo que da de sí la costa
+       1:50m y el viento a 1°, sin llegar a ver la rejilla. */
+    var Z_MAX = 400;
     function zoomA(z2, cx, cy, g) {
       var cam = camRef.current, cv = cvRef.current; if (!cv) return;
       var r = cv.getBoundingClientRect();
-      cam.z = Math.max(0.5, Math.min(64, z2));
+      cam.z = Math.max(0.5, Math.min(Z_MAX, z2));
       var k = cam.sc * cam.z;
       cam.lon = g.lon - ((cx - r.left) - cam.W / 2) / k;
       cam.lat = unmy(my(g.lat) + ((cy - r.top) - cam.HH / 2) / k);
@@ -1828,7 +2518,7 @@ window.pilotosParseRoute = parseRouteWithNames;
         if (d < 8) return;
         var pz = pinza.current;
         zoomA(pz.z * (d / pz.d), pz.cx, pz.cy, pz.g);
-        draw(); return;
+        pintaFrame(); return;
       }
       var st = cv && cv._drag;
       if (!st) return;
@@ -1837,12 +2527,36 @@ window.pilotosParseRoute = parseRouteWithNames;
       if (st.moved > 6) camTocada.current = true;
       cam.lon = st.lon - dx / (cam.sc * cam.z);
       cam.lat = unmy(my(st.lat) + dy / (cam.sc * cam.z));
-      draw();
+      pintaFrame();
+    }
+    /* Un repintado por FOTOGRAMA, no por evento: el iPad manda varios
+       pointermove por fotograma y cada draw() es la carta entera. */
+    var frameRef = useRef(0);
+    /* iOS: el pellizco sobre el mapa es del MAPA, no de la página. Sin esto
+       Safari (y Chrome del iPad, que es WebKit) puede quedarse el gesto para
+       ampliar la página entera, y entonces la carta «no se amplía». Se
+       engancha a mano: React registra touchmove como pasivo y no deja
+       prevenirlo. */
+    useEffect(function () {
+      var cv = cvRef.current; if (!cv) return;
+      var no = function (e) { if (e.cancelable) e.preventDefault(); };
+      var tm = function (e) { if (e.cancelable) e.preventDefault(); };
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { cv.addEventListener(n, no, { passive: false }); });
+      cv.addEventListener('touchmove', tm, { passive: false });
+      return function () {
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { cv.removeEventListener(n, no); });
+        cv.removeEventListener('touchmove', tm);
+      };
+    }, [full]);
+    function pintaFrame() {
+      if (frameRef.current) return;
+      frameRef.current = requestAnimationFrame(function () { frameRef.current = 0; redraw(); });
     }
     function onUp(e) {
       var cv = cvRef.current, st = cv && cv._drag; cv._drag = null;
       delete ptrs.current[e.pointerId];
-      if (!dosDedos()) pinza.current = null;
+      /* al soltar la pinza se repinta COMPLETO (halos, temperaturas, brillo) */
+      if (!dosDedos() && pinza.current) { pinza.current = null; draw(); }
       if (st && st.moved > 6) { draw(); return; }      // vuelve el brillo de noche
       if (!st) return;
       var ahora = Date.now();
@@ -1852,6 +2566,23 @@ window.pilotosParseRoute = parseRouteWithNames;
         setSel(null); draw(); return;
       }
       ultTap.current = ahora;
+      /* EN RUTA: tocar el mapa abre el CORTE VERTICAL del punto de la rejilla
+         más cercano; tocar fuera del modelo lo cierra. */
+      if (RUTA_MODO) {
+        /* lo que hay del SIGWX en el punto manda: es el fenómeno que se ha tocado */
+        if (rCap.sigwx && data) {
+          var rr = cv.getBoundingClientRect(), qx = e.clientX - rr.left, qy = e.clientY - rr.top;
+          var fs = pick(qx, qy);
+          if (fs) { setSel(fs); setPila(apila(qx, qy)); setRPto(null); return; }
+        }
+        if (sel) setSel(null);
+        var gt = geoEn(e.clientX, e.clientY), cr = rCapa(rFl);
+        if (!cr || !rCap.viento) { setRPto(null); return; }
+        var ii = Math.round((gt.lon - cr.g.lon0) / cr.g.d), jj = Math.round((cr.g.lat0 - gt.lat) / cr.g.d);
+        if (!rEnPunto(rFl, ii, jj)) { setRPto(null); return; }
+        setRPto({ i: ii, j: jj, lon: cr.g.lon0 + ii * cr.g.d, lat: cr.g.lat0 - jj * cr.g.d });
+        return;
+      }
       if (!data) return;
       var r = cv.getBoundingClientRect();
       var px = e.clientX - r.left, py = e.clientY - r.top;
@@ -2041,6 +2772,16 @@ window.pilotosParseRoute = parseRouteWithNames;
               }
               var r = x.j;
               setOfp(r);
+              /* El FL de crucero del OFP para el resto de SkyView (perfil de turbulencia,
+                 WX en ruta): manda sobre la estimación por duración. Por par OACI, 36 h. */
+              try {
+                if (r.meta && r.meta.dep && r.meta.arr && r.meta.cruiseFL) {
+                  var mfl = JSON.parse(localStorage.getItem('pilotos_ofp_fl') || '{}'), ahora = Date.now();
+                  Object.keys(mfl).forEach(function (k) { if (ahora - (mfl[k].at || 0) > 36 * 3600000) delete mfl[k]; });
+                  mfl[r.meta.dep + '-' + r.meta.arr] = { fl: +r.meta.cruiseFL, flight: r.meta.flight || '', at: ahora };
+                  localStorage.setItem('pilotos_ofp_fl', JSON.stringify(mfl));
+                }
+              } catch (e) {}
               setRoute({ pts: r.pts, names: r.names, src: 'ofp', label: 'RUTA DEL OFP' });
               try { if (camRef.current) camRef.current.z = 1; } catch (e) {}
               if (typeof showToast === 'function') showToast('✅ ' + r.pts.length + ' puntos del plan de vuelo', 'success');
@@ -2349,7 +3090,300 @@ window.pilotosParseRoute = parseRouteWithNames;
             ? 'ANÁLISIS DE SUPERFICIE DWD · ' : 'ANÁLISIS DE SUPERFICIE · '), h('b', { key: 'v', style: { color: VID_TX } },
             fronts ? 'VÁLIDO ' + validFronts(fronts.valid) : 'CARGANDO…')];
 
-    /* ══ EL MAPA, con sus mandos DENTRO ═══════════════════════════════════
+    /* ══ EN RUTA · los mandos de la maqueta ════════════════════════════════
+       iPad: capas arriba a la izquierda, FL arriba en el centro, sello y aviso
+       de SIGMET arriba a la derecha, corte vertical abajo a la izquierda y la
+       hora en una barra abajo. Móvil (< 640 px): FL arriba a lo ancho, aviso
+       debajo, y abajo el sello, las capas en fichas y la hora. */
+    function rutaMandos(arriba, abajoP) {
+      var tt = window.t || function (x) { return x; };
+      /* tres tamaños, por el ANCHO REAL del mapa en px CSS (SkyView escala con
+         el tamaño de texto, así que un iPad apaisado suele caer en «medio») */
+      var NV = rAncho >= 1000 ? 'ancho' : rAncho >= 640 ? 'medio' : 'movil';
+      var MOV = NV === 'movil';
+      var px = function (v) { return typeof v === 'string' ? v : v + 'px'; };
+      var cpx = function (base, mas) { return 'calc(' + px(base) + ' + ' + mas + 'px)'; };
+      var C_ACC = '#46E3F2', C_TX = '#EDF4FF', C_TX2 = '#9DB2D6', C_LN = 'rgba(120,190,255,.22)';
+      /* ★ «Vuela la ruta» (30-nov-2026): el cristal es el de SkyView. De noche,
+         ahumado casi opaco; de día, el ahumado translúcido de WX sobre el cielo
+         azul, con su desenfoque. El texto es claro en los dos. */
+      var CAJA = { position: 'absolute', zIndex: 4, borderRadius: 12, boxSizing: 'border-box',
+                   background: day ? 'rgba(16,24,40,.72)' : 'rgba(2,11,32,.88)',      // de día, .72: con .52 el gris de la frescura se quedaba en 2,8:1 sobre el azul
+                   border: day ? '1px solid rgba(255,255,255,.26)' : '1px solid rgba(120,190,255,.2)',
+                   backdropFilter: day ? 'blur(16px) saturate(1.4)' : 'none',
+                   WebkitBackdropFilter: day ? 'blur(16px) saturate(1.4)' : 'none',
+                   boxShadow: day ? '0 8px 24px rgba(12,27,51,.25)' : 'none',
+                   color: C_TX, fontFamily: sans };
+      var BAR = MOV ? 54 : 62;                  // alto de la barra del vuelo
+      var out = [];
+      var hhz = function (ms) { var d = new Date(ms); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2) + 'Z'; };
+      var colComp = function (c) { return c == null ? 'rgba(255,255,255,.22)' : c <= -15 ? '#FFB020' : c >= 15 ? '#2BE5A0' : '#E4F264'; };
+      var BTN = 44;
+
+      /* ── a la derecha: el NIVEL y las CAPAS ── */
+      var flBtn = function (f) {
+        var a = f === rFl, crz = f === R_CRZ;
+        return h('button', { key: f, 'aria-pressed': a ? 'true' : 'false', 'data-enruta-fl': f,
+          onClick: function () { setRFl(f); if (MOV) setRFlAb(false); },
+          style: { width: '100%', minWidth: 96, height: 44, borderRadius: 9, border: 0, display: 'flex', alignItems: 'center',
+                   justifyContent: 'space-between', gap: 8, padding: '0 10px', cursor: 'pointer', fontFamily: mono, fontWeight: 700, fontSize: 13,
+                   background: a ? RUTA_C : 'transparent', color: a ? '#1a0016' : '#DCE6F7' } },
+          h('span', null, 'FL' + f), h('span', { style: { fontSize: 8.5, letterSpacing: '.1em', color: a ? '#1a0016' : C_ACC } }, crz ? 'CRZ' : ''));
+      };
+      var colDer = [];
+      if (MOV) {
+        colDer.push(h('button', { key: 'flb', 'aria-expanded': rFlAb ? 'true' : 'false', 'data-enruta-flbtn': '1',
+          onClick: function () { setRFlAb(!rFlAb); setRCapAb(false); },
+          style: Object.assign({}, CAJA, { position: 'relative', height: BTN, padding: '0 12px', cursor: 'pointer', fontFamily: mono, fontSize: 13, fontWeight: 700,
+                                           background: RUTA_C, color: '#1a0016', border: 0 }) }, 'FL' + rFl + ' ▾'));
+      }
+      if (!MOV || rFlAb) colDer.push(h('div', { key: 'fl', role: 'group', 'aria-label': tt('Nivel de vuelo'),
+          style: Object.assign({}, CAJA, { position: 'relative', padding: 3, display: 'flex', flexDirection: 'column', gap: 2 }) },
+        R_FLS.slice().reverse().map(flBtn)));
+      var capDefs = [
+        ['viento', 'Viento y temperatura', 'ECMWF IFS 0,25°', '#E4F264'],
+        ['sigmet', 'SIGMET', 'AWC · aviationweather.gov', '#FF7A59'],
+        ['sigwx', 'SIGWX (CB, turb., hielo)', 'WAFS', '#ff4d6d'],
+        ['frentes', 'Frentes de superficie', 'DWD · WPC', '#5B8CFF']
+      ];
+      var togCap = function (k) { return function () { var o = Object.assign({}, rCap); o[k] = !o[k]; setRCap(o); if (k === 'viento') setRPto(null); if (k === 'sigwx') setSel(null); }; };
+      var icCapas = h('svg', { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: C_TX, strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': 'true' },
+        h('path', { d: 'M12 3l9 5-9 5-9-5z' }), h('path', { d: 'M3 13l9 5 9-5' }));
+      colDer.push(h('button', { key: 'capb', 'aria-label': tt('Capas'), title: tt('Capas'), 'aria-expanded': rCapAb ? 'true' : 'false', 'data-enruta-capas': '1',
+        onClick: function () { setRCapAb(!rCapAb); setRFlAb(false); },
+        style: Object.assign({}, CAJA, { position: 'relative', width: BTN, height: BTN, padding: 0, cursor: 'pointer', alignSelf: 'flex-end',
+                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                         border: rCapAb ? '1px solid ' + C_ACC : CAJA.border }) }, icCapas));
+      if (rCapAb) colDer.push(h('div', { key: 'capas', role: 'group', 'aria-label': tt('Capas'),
+          style: Object.assign({}, CAJA, { position: 'relative', width: 236, padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }) },
+        capDefs.map(function (d) {
+          var on = !!rCap[d[0]];
+          return h('button', { key: d[0], 'data-enruta-capa': d[0], 'aria-pressed': on ? 'true' : 'false', onClick: togCap(d[0]),
+            style: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, width: '100%', padding: '5px 8px',
+                     boxSizing: 'border-box', borderRadius: 10, textAlign: 'left', fontFamily: sans, cursor: 'pointer',
+                     border: on ? '1px solid rgba(70,227,242,.55)' : '1px solid rgba(120,190,255,.16)',
+                     background: on ? 'rgba(70,227,242,.10)' : 'transparent', color: on ? C_TX : '#B8C7E3' } },
+            h('span', { style: { width: 10, height: 10, borderRadius: 3, background: on ? d[3] : 'transparent', boxShadow: 'inset 0 0 0 1.5px ' + d[3], flex: '0 0 10px' } }),
+            h('span', { style: { flex: '1 1 auto', display: 'flex', flexDirection: 'column', gap: 1 } },
+              h('span', { style: { fontSize: 13, fontWeight: 600 } }, tt(d[1])),
+              h('span', { style: { fontFamily: mono, fontSize: 9.5, color: C_TX2 } }, d[2])),
+            h('span', { style: { fontFamily: mono, fontSize: 10, fontWeight: 700 } }, on ? 'ON' : 'OFF'));
+        }),
+        h('div', { style: { fontFamily: mono, fontSize: 9, color: '#9DB2D6', lineHeight: 1.4, marginTop: 2 } },
+          h('span', null, tt('Radar, satélite y rayos:')), ' ', h('span', null, tt('fuente por confirmar')))));
+      /* las cámaras: + − encuadrar y pantalla completa */
+      colDer.push(h('div', { key: 'zm', style: { display: 'flex', flexDirection: 'column', gap: 6, alignSelf: 'flex-end' } },
+        ['+', '−', '⤢', INM ? '✕' : '⛶'].map(function (etq, ix) {
+          /* en el móvil se amplía con los dedos: + y − sobran y quitan carta */
+          if (MOV && ix < 2) return null;
+          return h('button', { key: ix,
+            title: [tt('Acercar'), tt('Alejar'), tt('Encuadrar la ruta'), INM ? tt('Salir de pantalla completa') : tt('Pantalla completa')][ix],
+            onClick: function () {
+              var cam = camRef.current;
+              if (ix === 0) { camTocada.current = true; cam.z = Math.min(Z_MAX, cam.z * 1.3); }
+              else if (ix === 1) { camTocada.current = true; cam.z = Math.max(0.5, cam.z / 1.3); }
+              else if (ix === 2) { camTocada.current = false; cam.z = 1; fit(); }
+              else { setFull(!full); return; }
+              draw();
+            },
+            style: Object.assign({}, CAJA, { position: 'relative', width: MOV ? 40 : BTN, height: MOV ? 40 : BTN, padding: 0, cursor: 'pointer',
+                                             fontSize: ix >= 2 ? 15 : 20, lineHeight: 1, borderRadius: 11 }) }, etq);
+        })));
+      var conCorte = !!(rPto && rCap.viento && rVto && rVto.d);
+      out.push(h('div', { key: 'der', 'data-enruta-der': '1', style: { position: 'absolute', right: MOV ? 8 : 12, top: arriba, zIndex: 5,
+          display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, maxHeight: cpx('100% - ' + (BAR + 16) + 'px - ' + px(arriba), 0), overflowY: 'auto' } }, colDer));
+
+      /* ── arriba a la izquierda: el RESUMEN del vuelo ── */
+      var chips = [], RES = rResumen;
+      /* en el móvil los chips son más bajos, de UNA línea, y como mucho dos */
+      var chipT = MOV ? { minHeight: 32, height: 'auto', padding: '3px 10px', fontSize: 11.5, gap: 6, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } : {};
+      if (RES.viento) {
+        var mv = RES.viento.media, cara = mv <= -5, cola = mv >= 5;
+        chips.push(h('button', { key: 'v', 'data-enruta-resumen': 'viento', onClick: function () { setRF(RES.viento.peorF); },
+          style: Object.assign({ height: 40, padding: '0 13px', borderRadius: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
+                   fontFamily: sans, fontSize: 13, fontWeight: 600, backdropFilter: day ? 'blur(12px)' : 'none', WebkitBackdropFilter: day ? 'blur(12px)' : 'none',
+                   border: '1px solid ' + (cara ? 'rgba(255,176,32,.6)' : cola ? 'rgba(43,229,160,.6)' : 'rgba(228,242,100,.5)'),
+                   background: cara ? 'rgba(40,26,4,.82)' : cola ? 'rgba(4,36,26,.82)' : 'rgba(30,32,8,.82)',
+                   color: cara ? '#FFD27A' : cola ? '#9DF5CE' : '#EEF6B0' }, chipT) },
+          h('span', { style: { width: 8, height: 8, borderRadius: 4, flex: '0 0 8px', background: colComp(mv) } }),
+          h('span', null, (mv > 0 ? '+' : mv < 0 ? '−' : '') + Math.abs(Math.round(mv)) + ' kt'),
+          h('span', null, tt(MOV ? (cara ? 'de cara' : cola ? 'de cola' : 'cruzado') : (cara ? 'de cara de media' : cola ? 'de cola de media' : 'de media, casi cruzado')))));
+      }
+      var ic = function (c) { return h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: c, strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', style: { flex: '0 0 14px' } },
+          h('path', { d: 'M12 3l10 18H2z' }), h('path', { d: 'M12 10v5' }), h('path', { d: 'M12 18h.01' })); };
+      var cruces = RES.sigmet;
+      if (cruces.length) {
+        var c0 = cruces[0];
+        chips.push(h('button', { key: 's', role: 'status', 'data-enruta-alerta': cruces.length, onClick: function () { setRF(c0.f); },
+          style: Object.assign({ minHeight: 40, padding: '4px 13px', borderRadius: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left',
+                   fontFamily: sans, fontSize: 13, fontWeight: 600, border: '1px solid rgba(255,122,89,.7)', background: 'rgba(42,15,10,.86)', color: '#FFD9CE',
+                   backdropFilter: day ? 'blur(12px)' : 'none', WebkitBackdropFilter: day ? 'blur(12px)' : 'none' }, chipT) },
+          ic('#FF9E85'),
+          h('span', { style: MOV ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } : null }, h('span', null, tt('Tu ruta cruza')), ' ' + cruces.length + ' SIGMET · ' + [c0.s.qual, c0.s.hazard].filter(Boolean).join(' ') +
+            (c0.s.top ? ' FL' + c0.s.top : '') + (c0.tramo && !MOV ? ' · ' + c0.tramo : ''))));
+      }
+      RES.sigwx.forEach(function (x, ix) {
+        if (MOV && (ix > 0 || chips.length >= 2)) return;
+        var col = colDe(x.k, false);
+        chips.push(h('button', { key: 'w' + ix, 'data-enruta-resumen': x.k, onClick: function () { setRF(x.f); },
+          style: Object.assign({ minHeight: 40, padding: '4px 13px', borderRadius: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left',
+                   fontFamily: sans, fontSize: 13, fontWeight: 600, border: '1px solid ' + col + 'aa', background: 'rgba(14,12,34,.86)', color: '#EDF4FF',
+                   backdropFilter: day ? 'blur(12px)' : 'none', WebkitBackdropFilter: day ? 'blur(12px)' : 'none' }, chipT) },
+          h('span', { style: { width: 8, height: 8, borderRadius: 4, background: col } }),
+          h('span', null, x.txt + (x.tramo && !MOV ? ' · ' + x.tramo : ''))));
+      });
+      if (chips.length) out.push(h('div', { key: 'resumen', 'data-enruta-resumenes': chips.length, style: { position: 'absolute', left: MOV ? 8 : 12, top: arriba, zIndex: 4,
+          right: MOV ? 112 : (rCapAb ? 270 : 140), display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start' } }, chips));
+
+      /* ── frescura, abajo a la izquierda ── */
+      var vd = rVto && rVto.d;
+      var vTxt = vd ? 'ECMWF ' + String(vd.run).slice(8, 10) + 'Z +' + vd.step + 'h' : (rVtoErr ? tt('NO DISPONIBLE') : '…');
+      var hhi = function (iso) { try { return hhz(Date.parse(iso)); } catch (e) { return '—'; } };
+      var sTxt = rSig ? hhi(rSig.d.at || rSig.at) + ' · ' + rSigVivos.length + ' ' + tt(rSigVivos.length === 1 ? 'vigente' : 'vigentes') : (rSigErr ? tt('NO DISPONIBLE') : '…');
+      var filas = [[tt('VIENTO/TEMP'), vTxt, !vd && rVtoErr], ['SIGMET', sTxt, !rSig && rSigErr]];
+      if (rCap.sigwx) filas.push(['SIGWX', data && data.cycle ? tt('CICLO') + ' ' + String(data.cycle || '').slice(9, 11) + 'Z +' + data.hour + 'h' : (err ? tt('NO DISPONIBLE') : '…'), !data && err]);
+      var deCache = (rVto && rVto.deCache) || (rSig && rSig.deCache);
+      var cuando = rVto ? rVto.at : (rSig ? rSig.at : null);
+      var cab = cuando
+        ? (deCache ? h('div', { key: 'cab', style: { color: '#F2C14E', fontWeight: 700 } }, tt('SIN RED · DATOS DE') + ' ' + hhi(cuando))
+                   : h('div', { key: 'cab', style: { color: '#2BE5A0', fontWeight: 700 } },
+                       h('span', null, tt('DESCARGADO')), ' ' + hhi(cuando) + ' · ', h('span', null, tt('VALE SIN RED'))))
+        : h('div', { key: 'cab', style: { color: C_TX2, fontWeight: 700 } }, tt('DESCARGANDO…'));
+      var fresco = MOV
+        ? [cab, h('div', { key: 'l' }, 'ECMWF ' + (vd ? String(vd.run).slice(8, 10) + 'Z+' + vd.step : '—') + ' · SIGMET ' + (rSig ? rSigVivos.length : '—'))]
+        : [cab].concat(filas.map(function (f) {
+            return h('div', { key: f[0], style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
+              h('span', null, f[0]), h('span', { style: { color: f[2] ? '#FF9E85' : C_TX, textAlign: 'right' } }, f[1]));
+          }), [h('div', { key: 'lic', style: { fontSize: 8.5, color: C_TX2 } }, '© ECMWF (CC BY 4.0) · AWC/NOAA')]);
+      if (!conCorte) out.push(h('div', { key: 'fresco', 'data-enruta-fresco': '1', style: Object.assign({}, CAJA,
+          { left: MOV ? 8 : 12, bottom: cpx(abajoP, BAR + 8), padding: MOV ? '4px 8px' : '7px 10px', borderRadius: MOV ? 9 : 12,
+            width: MOV ? 'auto' : 222, maxWidth: MOV ? 'calc(100% - 66px)' : 222,
+            display: 'flex', flexDirection: 'column', gap: MOV ? 1 : 3, fontFamily: mono, fontSize: MOV ? 9 : 9.5, color: '#B8C7E3' }) },
+        fresco));
+
+      /* ── corte vertical del punto tocado ── */
+      if (conCorte) {
+        var pos = Math.abs(rPto.lat).toFixed(0) + '°' + (rPto.lat >= 0 ? 'N' : 'S') + ' ' +
+                  String(Math.abs(rPto.lon)) + '°' + (rPto.lon >= 0 ? 'E' : 'W');
+        var niveles = R_FLS.slice().reverse().filter(function (f) { return !MOV || Math.abs(f - rFl) <= 40 || f === R_CRZ; });
+        out.push(h('div', { key: 'corte', role: 'dialog', 'aria-label': tt('Corte vertical'), 'data-enruta-corte': '1',
+            style: Object.assign({}, CAJA,
+              MOV ? { left: 8, right: 8, bottom: cpx(abajoP, BAR + 4), zIndex: 6 }
+                  : { left: 12, bottom: cpx(abajoP, BAR + 6), width: 280, zIndex: 6 },
+              { padding: MOV ? '8px 10px' : '10px 12px', background: 'rgba(2,11,32,.95)', border: '1px solid ' + C_ACC,
+                display: 'flex', flexDirection: 'column', gap: MOV ? 2 : 4 }) },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+            h('div', null,
+              h('div', { style: { fontFamily: mono, fontSize: 9.5, letterSpacing: '.12em', color: C_ACC } }, tt('CORTE VERTICAL')),
+              h('div', { style: { fontSize: 13, fontWeight: 700 } }, pos)),
+            h('button', { onClick: function () { setRPto(null); }, 'aria-label': tt('Cerrar'),
+              style: { width: 44, height: 44, borderRadius: 10, border: '1px solid ' + C_LN, background: 'transparent', color: C_TX, fontSize: 17, cursor: 'pointer' } }, '✕')),
+          h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1.4fr .8fr', fontFamily: mono, fontSize: 9.5, color: C_TX2, padding: '0 6px' } },
+            h('span', null, tt('NIVEL')), h('span', null, tt('VIENTO')), h('span', { style: { textAlign: 'right' } }, 'TEMP')),
+          niveles.map(function (f) {
+            var w = rEnPunto(f, rPto.i, rPto.j), a = f === R_CRZ;
+            return h('div', { key: f, 'data-enruta-nivel': f, style: { display: 'grid', gridTemplateColumns: '1fr 1.4fr .8fr', fontFamily: mono, fontSize: 11.5,
+                padding: '3px 6px', borderRadius: 6,
+                background: a ? 'rgba(70,227,242,.14)' : (f === rFl ? 'rgba(255,255,255,.07)' : 'transparent'),
+                color: a ? C_ACC : (f === rFl ? C_TX : '#DCE6F7'), fontWeight: a ? 700 : 400 } },
+              h('span', null, 'FL' + f + (a ? ' CRZ' : '')),
+              h('span', null, w ? ('00' + w.dir).slice(-3) + '° / ' + w.kt + ' kt' : '—'),
+              h('span', { style: { textAlign: 'right' } }, w ? (w.t > 0 ? '+' : '') + w.t + '°C' : '—'));
+          })));
+      }
+
+      /* ── abajo: VUELA LA RUTA ──
+         Una pista con la ruta de punta a punta y el avión encima. Se arrastra
+         con el dedo (cualquier punto del vuelo) o se toca una de las paradas
+         (salida, +30, +1 h, llegada). La pista lleva el color del viento:
+         ámbar de cara, verde de cola. */
+      var pista;
+      if (rSpan) {
+        var fr = rFrac == null ? 0 : rFrac;
+        var grad = 'rgba(255,255,255,.22)';
+        if (RM && RM.s.some(function (s) { return s.comp != null; })) {
+          var stops = [];
+          RM.s.forEach(function (s) { var c = colComp(s.comp); stops.push(c + ' ' + (s.f0 * 100).toFixed(2) + '%', c + ' ' + (s.f1 * 100).toFixed(2) + '%'); });
+          grad = 'linear-gradient(90deg,' + stops.join(',') + ')';
+        }
+        var deF = function (e) {
+          var t = trackRef.current; if (!t) return null;
+          var r = t.getBoundingClientRect(); if (!r.width) return null;
+          return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        };
+        var ladoSt = { fontFamily: mono, fontSize: MOV ? 9.5 : 10.5, color: C_TX2, flex: '0 0 auto', textAlign: 'center', lineHeight: 1.2 };
+        pista = h('div', { key: 'pista', style: { flex: '1 1 auto', display: 'flex', alignItems: 'center', gap: MOV ? 6 : 10, minWidth: 0 } },
+          h('div', { style: ladoSt }, h('div', null, tt('SAL')), h('div', { style: { color: C_TX } }, hhz(rSpan.a))),
+          h('div', { ref: trackRef, 'data-enruta-pista': '1', role: 'slider', tabIndex: 0, 'aria-label': tt('Momento del vuelo'),
+              'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(fr * 100), 'aria-valuetext': hhz(rH.ms),
+              onPointerDown: function (e) {
+                /* una parada es un botón: si se suelta sin moverse, el toque es suyo;
+                   si el dedo se desliza, es un arrastre (el avión nace encima de la
+                   parada de salida y desde ahí tiene que poder arrastrarse) */
+                var enParada = !!(e.target && e.target.closest && e.target.closest('[data-enruta-hora]'));
+                arrastraPista.current = { x0: e.clientX, drag: !enParada };
+                if (!enParada) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} var f = deF(e); if (f != null) setRF(f); }
+              },
+              onPointerMove: function (e) {
+                var st = arrastraPista.current; if (!st) return;
+                if (!st.drag) { if (Math.abs(e.clientX - st.x0) < 6) return; st.drag = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} }
+                var f = deF(e); if (f != null) setRF(f);
+              },
+              onPointerUp: function () { arrastraPista.current = false; },
+              onPointerCancel: function () { arrastraPista.current = false; },
+              onKeyDown: function (e) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setRF(Math.max(0, Math.min(1, fr + (e.key === 'ArrowRight' ? 0.05 : -0.05)))); } },
+              /* margen a los lados: el avión (34 px) se sale de la pista en los extremos */
+              style: { position: 'relative', flex: '1 1 auto', height: 44, margin: '0 16px', touchAction: 'none', cursor: 'pointer', minWidth: 0 } },
+            h('div', { style: { position: 'absolute', left: 0, right: 0, top: 19, height: 6, borderRadius: 3, background: grad, opacity: .85,
+                                boxShadow: '0 0 0 1px rgba(0,0,0,.25)' } }),
+            R_HORAS.map(function (hh, ix) {
+              var f = Math.max(0, Math.min(1, (hh.ms - rSpan.a) / (rSpan.b - rSpan.a)));
+              var a = rF == null && ix === Math.min(rHora, R_HORAS.length - 1);
+              return h('button', { key: hh.k, 'aria-pressed': a ? 'true' : 'false', 'data-enruta-hora': hh.k,
+                'aria-label': tt(hh.lbl) + (hh.hh ? ' ' + hh.hh : ''), title: tt(hh.lbl),
+                onClick: function () { setRHora(ix); setRF(null); },
+                style: { position: 'absolute', left: (f * 100) + '%', top: 0, width: 44, height: 44, marginLeft: -22, padding: 0, border: 0,
+                         background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' } },
+                h('span', { style: { display: 'block', width: 10, height: 10, borderRadius: 5, background: '#0b1a33', border: '2px solid ' + C_ACC } }));
+            }),
+            h('div', { 'data-enruta-avion': (fr * 100).toFixed(1), 'aria-hidden': 'true', style: { position: 'absolute', left: (fr * 100) + '%', top: -2, width: 0, height: 0, pointerEvents: 'none' } },
+              h('div', { style: { position: 'absolute', left: -17, top: 7, width: 34, height: 34, borderRadius: 17, background: C_ACC,
+                                  boxShadow: '0 0 0 5px rgba(70,227,242,.22), 0 0 16px ' + C_ACC, display: 'flex', alignItems: 'center', justifyContent: 'center' } },
+                h('svg', { width: 20, height: 20, viewBox: '-14 -14 28 28', style: { transform: 'rotate(90deg)' } },
+                  h('path', { d: AVION_D, fill: '#00172a' }))),
+              h('div', { style: { position: 'absolute', left: -32, top: -14, width: 64, textAlign: 'center', fontFamily: mono, fontSize: 10.5, fontWeight: 700, color: C_TX,
+                                  textShadow: '0 1px 3px rgba(0,0,0,.8)' } }, hhz(rH.ms)))),
+          h('div', { style: ladoSt }, h('div', null, tt('LLE')), h('div', { style: { color: C_TX } }, hhz(rSpan.b))));
+      } else {
+        pista = h('div', { key: 'pista', role: 'group', 'aria-label': tt('Hora del pronóstico'), style: { display: 'flex', gap: 6, flex: '0 0 auto' } },
+          R_HORAS.map(function (hh, ix) {
+            return h('button', { key: hh.k, 'aria-pressed': 'true', 'data-enruta-hora': hh.k, onClick: function () { setRHora(ix); setRF(null); },
+              style: { height: 38, padding: '0 12px', borderRadius: 9, cursor: 'pointer', fontFamily: mono, fontSize: 11, fontWeight: 700,
+                       border: '1px solid ' + C_ACC, background: 'rgba(6,40,56,.95)', color: C_ACC } }, h('span', null, tt(hh.lbl)));
+          }));
+      }
+      out.push(h('div', { key: 'horas', 'data-enruta-barra': '1', style: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4,
+          display: 'flex', alignItems: 'center', gap: 10, boxSizing: 'border-box',
+          height: cpx(abajoP, BAR), paddingBottom: abajoP, padding: MOV ? '0 10px' : '0 16px',
+          background: day ? 'linear-gradient(180deg, rgba(14,21,36,0), rgba(14,21,36,.62) 40%)' : 'linear-gradient(180deg, rgba(4,13,28,0), rgba(2,8,22,.94) 40%)' } },
+        pista));
+
+      /* los avisos del viento van ABAJO, encima de la pista, y no en mitad de la
+         carta: ahí tapaban la ruta y le quitaban el sitio a los rótulos */
+      var avisoPos = MOV ? { left: 8, right: 8, top: cpx(arriba, 84) } : { left: '50%', bottom: cpx(abajoP, BAR + 8), transform: 'translateX(-50%)' };
+      if (!rVto && !rVtoErr && rCap.viento) out.push(h('div', { key: 'ld', style: {
+        position: 'absolute', left: avisoPos.left, right: avisoPos.right, top: avisoPos.top, bottom: avisoPos.bottom, transform: avisoPos.transform, textAlign: 'center', zIndex: 3, pointerEvents: 'none',
+        fontFamily: mono, fontSize: 10, color: C_TX2, background: 'rgba(2,11,32,.8)', padding: '6px 10px', borderRadius: 8 } },
+        tt('DESCARGANDO VIENTOS…')));
+      if (rVtoErr && !rVto && rCap.viento) out.push(h('div', { key: 'err', role: 'alert', style: Object.assign({}, CAJA, {
+        /* un aviso informa: no se come el toque sobre lo que hay debajo (el SIGWX) */
+        left: avisoPos.left, right: avisoPos.right, top: avisoPos.top, bottom: avisoPos.bottom, transform: avisoPos.transform, zIndex: 3, pointerEvents: 'none', padding: '8px 12px', maxWidth: MOV ? 'none' : 340,
+        fontSize: 12, lineHeight: 1.4, border: '1px solid #FF7A59', background: '#2a0f0a', color: '#FFD9CE' }) },
+        h('b', null, tt('No se ha podido bajar el viento del modelo.')), ' ', h('span', null, tt('No se enseña nada antes que enseñar algo viejo sin decirlo.'))));
+      return out;
+    }
+
+    /* ══ EL MAPA, con sus mandos DENTRO═══════════════════════════════════
        Alto: lo que quede (`alto`, medido) o la pantalla entera en inmersivo.
        Los mandos flotan en cristal ahumado; el sello va abajo a la izquierda,
        siempre visible. */
@@ -2396,15 +3430,17 @@ window.pilotosParseRoute = parseRouteWithNames;
         (/^[A-Z]{3,4}$/.test(leg.dep || '') && /^[A-Z]{3,4}$/.test(leg.arr || ''))
           ? h('span', { style: { opacity: .6, marginLeft: 6 } }, leg.dep + '→' + leg.arr) : null) : null,
 
+      RUTA_MODO ? rutaMandos(INM ? 'calc(56px + env(safe-area-inset-top))' : (rAncho < 640 ? 8 : 12), abajoP) : null,
+
       /* ── ALTO / BAJO ── segmentado de cristal, arriba a la izquierda ── */
-      h('div', { key: 'band', style: vidrio({ position: 'absolute', left: 8,
+      RUTA_MODO ? null : h('div', { key: 'band', style: vidrio({ position: 'absolute', left: 8,
           top: INM ? 'calc(56px + env(safe-area-inset-top))' : arriba,
           borderRadius: 12, padding: 3, display: 'flex', gap: 3, zIndex: 4 }) },
         segV('ALTO', band === 'high', function () { setBand('high'); setSel(null); setHrsAb(false); }, 'FL250–630'),
         segV('BAJO', band === 'low',  function () { setBand('low');  setSel(null); setHrsAb(false); }, 'frentes')),
 
       /* ── HORAS ── desplegable; sólo ALTO, que es lo único que es pronóstico ── */
-      band === 'high' ? h('div', { key: 'hrs', style: { position: 'absolute', right: 8,
+      (band === 'high' && !RUTA_MODO) ? h('div', { key: 'hrs', style: { position: 'absolute', right: 8,
           top: INM ? 'calc(56px + env(safe-area-inset-top))' : arriba, zIndex: 5 } },
         h('button', { onClick: function () { setHrsAb(!hrsAb); },
           style: vidrio({ borderRadius: 12, padding: '8px 11px', cursor: 'pointer', fontSize: 9,
@@ -2421,7 +3457,7 @@ window.pilotosParseRoute = parseRouteWithNames;
           })) : null) : null,
 
       /* ── CAPAS ── tira que rueda, pegada abajo. Sólo ALTO. ── */
-      band === 'high' ? h('div', { key: 'cap', style: vidrio({ position: 'absolute',
+      (band === 'high' && !RUTA_MODO) ? h('div', { key: 'cap', style: vidrio({ position: 'absolute',
           left: 8, right: 8, bottom: abajoP, borderRadius: 13, padding: '6px 7px',
           display: 'flex', gap: 5, overflowX: 'auto', zIndex: 4 }) },
         ORDER.filter(function (k) { return !data || (data.counts && data.counts[k]); }).map(function (k) {
@@ -2435,7 +3471,7 @@ window.pilotosParseRoute = parseRouteWithNames;
         })) : null,
 
       /* ── SELLO ── la norma del módulo: no puede esconderse nunca ── */
-      h('div', { key: 'sel', style: vidrio({ position: 'absolute', left: 8,
+      RUTA_MODO ? null : h('div', { key: 'sel', style: vidrio({ position: 'absolute', left: 8,
           bottom: band === 'high' ? 'calc(' + (typeof abajoP === 'string' ? abajoP : abajoP + 'px') + ' + 38px)' : abajoP,
           /* ⚠ NADA de `ellipsis` aquí: el sello es la procedencia del dato y
              recortarlo con puntos suspensivos deja «VÁLIDO 12:00Z …», que es
@@ -2451,16 +3487,16 @@ window.pilotosParseRoute = parseRouteWithNames;
          mandos de dentro del mapa) y el CORTE VERTICAL de lo que hay en ese
          punto, con tu nivel de crucero y la tropopausa. Los colores son los de
          noche de cada capa: sobre el ahumado los de día no se leen. */
-      tarjetaCorte(),
+      (!RUTA_MODO || rCap.sigwx) ? tarjetaCorte() : null,
 
-      !data && !err ? h('div', { key: 'ld', style: {
+      (!data && !err && !RUTA_MODO) ? h('div', { key: 'ld', style: {
         position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',
         justifyContent: 'center', fontFamily: mono, fontSize: 9, color: T.tx3
       } }, 'DESCARGANDO SIGWX…') : null,
 
       /* ── mandos de cámara + pantalla completa ── */
-      h('div', { key: 'zm', style: { position: 'absolute', right: 8,
-          bottom: 'calc(' + (typeof abajoP === 'string' ? abajoP : abajoP + 'px') + ' + ' + (band === 'high' ? 44 : 34) + 'px)',
+      RUTA_MODO ? null : h('div', { key: 'zm', style: { position: 'absolute', right: 8,
+          bottom: 'calc(' + (typeof abajoP === 'string' ? abajoP : abajoP + 'px') + ' + ' + (RUTA_MODO ? (rAncho < 640 ? 92 : 64) : band === 'high' ? 44 : 34) + 'px)',
           display: 'flex', flexDirection: 'column', gap: 4, zIndex: 4 } },
         ['+', '−', '⤢', INM ? '✕' : '⛶'].map(function (etq, i) {
           return h('button', {
@@ -2471,14 +3507,14 @@ window.pilotosParseRoute = parseRouteWithNames;
                     INM ? 'Salir de pantalla completa' : 'Pantalla completa'][i],
             onClick: function () {
               var cam = camRef.current;
-              if (i === 0) { camTocada.current = true; cam.z = Math.min(64, cam.z * 1.3); }
+              if (i === 0) { camTocada.current = true; cam.z = Math.min(Z_MAX, cam.z * 1.3); }
               else if (i === 1) { camTocada.current = true; cam.z = Math.max(0.5, cam.z / 1.3); }
               else if (i === 2) { camTocada.current = false; cam.z = 1; fit(); }
               else { setHrsAb(false); setFull(!full); return; }
               draw();
             },
-            style: vidrio({ width: 28, height: 28, borderRadius: 9, cursor: 'pointer',
-                            fontSize: i >= 2 ? 11 : 14, padding: 0, lineHeight: 1 })
+            style: vidrio({ width: RUTA_MODO ? 44 : 28, height: RUTA_MODO ? 44 : 28, borderRadius: RUTA_MODO ? 12 : 9, cursor: 'pointer',
+                            fontSize: RUTA_MODO ? (i >= 2 ? 15 : 20) : (i >= 2 ? 11 : 14), padding: 0, lineHeight: 1 })
           }, etq);
         })));
 
@@ -2496,7 +3532,7 @@ window.pilotosParseRoute = parseRouteWithNames;
     }
 
     /* error de red */
-    if (err) kids.push(h(Panel, { key: 'err', style: { padding: '10px 11px', marginTop: 9, border: '1px solid ' + T.red + '44' } },
+    if (err && (!RUTA_MODO || rCap.sigwx)) kids.push(h(Panel, { key: 'err', style: { padding: '10px 11px', marginTop: 9, border: '1px solid ' + T.red + '44' } },
       h('div', { style: { fontSize: 7, fontFamily: mono, color: T.red, letterSpacing: '1.2px', marginBottom: 4 } }, 'NO SE PUDO LEER EL SIGWX'),
       h('div', { style: { fontSize: 9, color: T.tx2, lineHeight: 1.5 } },
         err + '. No se muestra nada antes que mostrar algo viejo sin avisar.')));
@@ -2504,7 +3540,7 @@ window.pilotosParseRoute = parseRouteWithNames;
     /* avisos de frescura */
     [['stale', stale, AMB, 'AVISO DE VIGENCIA'], ['part', partial, AMB, 'SIN FENÓMENOS']]
       .forEach(function (w) {
-        if (!w[1]) return;
+        if (!w[1] || RUTA_MODO) return;
         kids.push(h(Panel, { key: w[0], style: { padding: '9px 11px', marginTop: 9, border: '1px solid ' + w[2] + '44' } },
           h('div', { style: { fontSize: 7, fontFamily: mono, color: w[2], letterSpacing: '1.2px', marginBottom: 4 } }, w[3]),
           h('div', { style: { fontSize: 9, color: T.tx2, lineHeight: 1.5 } }, w[1])));
@@ -2611,7 +3647,7 @@ window.pilotosParseRoute = parseRouteWithNames;
     }
 
     /* filtro por nivel — sólo ALTO */
-    if (band === 'high') kids.push(h('div', { key: 'fl', style: {
+    if (band === 'high' && !RUTA_MODO) kids.push(h('div', { key: 'fl', style: {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
       marginTop: 9, border: '1px solid ' + T.line, borderRadius: 9, padding: '8px 10px',
       background: T.surf1, boxShadow: T.cardSh
@@ -2632,7 +3668,7 @@ window.pilotosParseRoute = parseRouteWithNames;
        debajo sólo queda la pista de que se puede tocar. */
     if (sel && selKey()) {
       /* nada: la tarjeta está sobre la carta */
-    } else if (data && band === 'high') {
+    } else if (data && band === 'high' && !RUTA_MODO) {
       kids.push(h(Panel, { key: 'sel0', style: { padding: '10px 11px', marginTop: 9 } },
         h('div', { style: { fontSize: 7, fontFamily: mono, color: T.tx2, letterSpacing: '1.2px', marginBottom: 4 } },
           'TOCA UN FENÓMENO EN EL MAPA'),
@@ -2727,6 +3763,10 @@ window.pilotosParseRoute = parseRouteWithNames;
       h('b', { style: { color: T.amb } }, 'Esta representación no es una carta de briefing'),
       ' — la propia AWC lo advierte de la suya. Para la carta oficial, el OFP. ',
       'Horas en Z. Traza de ruta: adsb.lol (ODbL).'));
+    if (RUTA_MODO) kids.push(h('div', { key: 'src2', style: {
+      fontFamily: mono, fontSize: 7, color: T.tx2, lineHeight: 1.6, marginTop: 6 } },
+      'EN RUTA · Viento y temperatura: ECMWF IFS 0,25° (datos abiertos, CC BY 4.0), interpolados a cada FL con la atmósfera estándar. ',
+      'SIGMET: NOAA/AWC, sólo los vigentes a la hora elegida. Radar, satélite y rayos: sin fuente con licencia todavía, no se pintan.'));
 
     return h('div', { className: 'sigwx-mod' }, kids);
   };

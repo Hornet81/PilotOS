@@ -1,7 +1,7 @@
 // PilotOS Service Worker
 // APP_VERSION lo reescribe scripts/stamp-version.js en cada deploy → cambia el
 // nombre del caché → los cachés de versiones viejas se borran al activar.
-const APP_VERSION = 'Estable.1342';
+const APP_VERSION = 'Estable.1353';
 
 const STATIC_CACHE  = 'pilotos-static-' + APP_VERSION;
 const FONT_CACHE    = 'pilotos-fonts-'  + APP_VERSION;
@@ -124,6 +124,9 @@ const PRECACHE_URLS = [
   // Las islas pequeñas con aeropuerto. Sin esto, volando y sin red un St Barth
   // vuelve a salir flotando sobre el mar.
   'js/islas.js',
+  // Fronteras y ciudades de la carta SIGWX: sin ellas, volando, la carta vuelve
+  // a ser sólo costa.
+  'js/mapa-ref.js',
   'js/oes-figs.js',
   'js/qbank-lim.js',
   'js/qbank-elec.js',
