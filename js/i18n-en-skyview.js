@@ -518,6 +518,7 @@
     "NM de media,": "NM average,",
     "NM el peor (": "NM worst (",
     "no estan en ella y se colocan por su distancia en el OFP:": "are not in it and are placed by their OFP distance:",
+    "⚠ Ruta incompleta: estos puntos no se han podido colocar y no se dibujan:": "⚠ Incomplete route: these waypoints could not be placed and are not drawn:",
     "No ha llegado ningún fenómeno para esta hora y esta zona. Puede ser que no haya (buen tiempo) o que la descarga fallara — no se puede distinguir.": "No phenomena received for this time and area. There may be none (good weather) or the download failed — can't tell which.",
     "No hay actividad en el rango seleccionado": "No activity in the selected range",
     "No hay con qué comparar este mes, así que no se puede contar ningún cambio. Séllala y vuelve a editar.": "There's nothing to compare this month against, so no changes can be counted. Stamp it and edit again.",

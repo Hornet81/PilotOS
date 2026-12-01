@@ -4062,6 +4062,14 @@ window.pilotosParseRoute = parseRouteWithNames;
            ' de la base no cabe' + (ofp.conflictivos.length > 1 ? 'n' : '') +
            ' en las distancias del propio OFP. Se coloca' + (ofp.conflictivos.length > 1 ? 'n' : '') +
            ' por distancia, como los que la base no tiene.') : null,
+        /* ★ Ruta CORTADA: puntos del navlog sin ancla a un lado (pasó con
+           LEBL-GBYD, que acababa en BIMOG porque Banjul no tenía coordenada).
+           Si el backend no los dibuja, el piloto tiene que leerlo aquí y no
+           descubrirlo mirando el mapa. */
+        ofp.sinColocar && ofp.sinColocar.length ? h('div', {
+          style: { fontSize: 7.5, fontFamily: mono, color: T.amb, marginTop: 5, lineHeight: 1.5 }
+        }, h('span', null, '⚠ Ruta incompleta: estos puntos no se han podido colocar y no se dibujan:'), ' ',
+           h('span', null, ofp.sinColocar.slice(0, 8).join(' ') + (ofp.sinColocar.length > 8 ? '…' : ''))) : null,
         ofp.interpolados ? h('div', { style: { fontSize: 7, fontFamily: mono, color: T.tx3, marginTop: 5, lineHeight: 1.5 } },
           ofp.resueltos + ' puntos salen de la base; ' + ofp.interpolados + ' no estan en ella y se colocan por su distancia en el OFP: ' +
           ofp.desconocidos.slice(0, 6).join(' ') + (ofp.desconocidos.length > 6 ? '…' : '')) : null) : null));
