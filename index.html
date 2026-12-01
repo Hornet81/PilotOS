@@ -137,6 +137,7 @@ html.pl-spl,html.pl-spl body{background:#070B18!important}
 })();
 </script>
 <link rel="stylesheet" href="css/expense.css">
+<link rel="stylesheet" href="css/mercados.css">
 <title>PilotOS</title>
 <script>
 /* Reset del zoom SOLO al abrir/reabrir la PWA (iOS restaura una escala con zoom
@@ -185,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1353">
+  <meta name="version" content="Estable.1361">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1353","builtAt":"2026-11-30T21:50:51Z","commit":"a42912fa","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1361","builtAt":"2026-12-01T19:23:06Z","commit":"b4ad696f","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -12558,6 +12559,7 @@ html.day .fp-ym-st-col.free .fp-ym-st-rng{color:var(--fp-gd)}
         <!-- Plazos (ROFF, vacaciones, XOFF, reducciones): lo pinta js/plazos-ui.js; al tocarlo abre «Avisos y plazos» -->
         <div class="dh-stat" id="dh-plazo-chip" data-metric="plazos" role="button" tabindex="0" translate="no" onclick="pilotosAvisosAbrir(event)" style="order:1;cursor:pointer"><div class="dh-stat-icon dh-si-amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></div><div><div class="dh-stat-lbl">Plazos</div><div class="dh-stat-val">—</div><div class="dh-stat-sub">—</div></div></div>
         <!-- Callsign: el post-it del vuelo. Lo pinta js/callsign.js; al tocarlo abre la hoja para escribirlo -->
+        <div class="dh-stat" id="dh-merc-chip" data-metric="mercados" role="button" tabindex="0" translate="no" aria-label="Mercados" style="order:1;cursor:pointer;display:none"><div class="dh-stat-icon dh-si-merc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/></svg></div><div><div class="dh-stat-lbl">Mercados</div><div class="dh-stat-val">—</div><div class="dh-stat-sub">—</div></div></div>
         <div class="dh-stat" id="dh-cs-chip" data-metric="callsign" role="button" tabindex="0" translate="no" style="order:1;cursor:pointer"><div class="dh-stat-icon dh-si-amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v11l-5 5H4z"/><path d="M15 20v-5h5"/><path d="M8 9h8M8 13h5"/></svg></div><div><div class="dh-stat-lbl">Callsign</div><div class="dh-stat-val">—</div><div class="dh-stat-sub">—</div></div></div>
         <div class="dh-stat" data-metric="flightHours" style="order:4"><div class="dh-stat-icon dh-si-blue"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg></div><div><div class="dh-stat-lbl">Flight Hours</div><div class="dh-stat-val" id="dh-hours-val">— h</div></div></div>
         <div class="dh-stat" data-metric="nextFlight" style="order:2"><div class="dh-stat-icon dh-si-blue"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div><div><div class="dh-stat-lbl">Next Flight</div><div class="dh-stat-val" id="dh-nf-val" style="font-size:12px">—</div><div class="dh-stat-sub" id="dh-nf-sub">cargando…</div></div></div>
@@ -19489,6 +19491,7 @@ var DH_STATS_META = {
   briefing:    { lbl: 'Briefing' },
   plazos:      { lbl: 'Deadlines' },
   callsign:    { lbl: 'Callsign' },
+  mercados:    { lbl: 'Markets' },
   report:      { lbl: 'Report' },
   nextFlight:  { lbl: 'Next Flight' },
   duty:        { lbl: 'Duty Time' },
@@ -19496,7 +19499,7 @@ var DH_STATS_META = {
   recurrent:   { lbl: 'Recurrent' },
   overall:     { lbl: 'Overall' }
 };
-var DH_STATS_DEFAULT = ['briefing','plazos','callsign','report','nextFlight','duty','flightHours','recurrent','overall'];
+var DH_STATS_DEFAULT = ['briefing','plazos','callsign','report','nextFlight','duty','flightHours','recurrent','overall','mercados'];
 
 // Devuelve [{key, visible}] normalizado: tolera formato antiguo y añade métricas nuevas al final
 function dhStatsGetLayout(){
@@ -19521,6 +19524,9 @@ function dhStatsGetLayout(){
       /* El callsign, detrás de Plazos (o del briefing): al final del slider no se
          vería, y es lo que hay que poder mirar de un vistazo cuando te llaman. */
       else if(key==='callsign'){ var ic = -1; out.forEach(function(x,i){ if(x.key==='plazos' || (ic < 0 && x.key==='briefing')) ic = i; }); out.splice(ic + 1, 0, { key: key, visible: true }); }
+      /* Mercados (js/mercados.js) nace OCULTA: no a todo el mundo le interesa ver
+         la bolsa cada vez que abre la app. Se enciende en «Personalizar paneles». */
+      else if(key==='mercados'){ out.push({ key: key, visible: false }); }
       else { out.push({ key: key, visible: true }); }
       seen[key] = 1;
     }
@@ -36819,6 +36825,7 @@ document.addEventListener('focusin',function(e){
 <script src="js/plazos-ui.js"></script>
 <script src="js/postit-dibujo.js"></script>
 <script src="js/callsign.js"></script>
+<script src="js/mercados.js"></script>
 <script src="js/home-orden.js"></script>
 <script src="js/admin-testers.js"></script>
 <script src="js/tutoriales.js"></script>
@@ -46529,8 +46536,13 @@ function mountBrefProfile(host, leg, compact, onOpen) {
   // los mismos puntos de la ruta. No había ninguna fuente detrás. Fuera: este panel no
   // tiene capa de PIREP/SIGMET propia — los PIREPs reales (AWC) están en la pestaña TURB.
   const OVLS = [["TEMP", "🌡"], ["WIND", "💨"], ["TURB", "〰"], ["NUBES", "☁"]];
-  const REFS = [["barbas", "Barbas"], ["jet", "Jet"], ["tropo", "Tropo"], ["iso0", "Iso-0"], ["perfil", "Perfil"], ["engel", "Engel"]];
-  let overlay = "TEMP", refState = { barbas: 1, jet: 1, tropo: 1, iso0: 1, perfil: 1, engel: 0 }, capasOpen = false;
+  /* «SIGWX»: las áreas de la carta (CB, turbulencia, hielo), los SIGMET y el núcleo del chorro
+     del WAFS a lo largo de la ruta, de su base a su tope. Antes vivían en un perfil aparte debajo
+     de la carta SIGWX; desde el 1-dic-2026 se pintan aquí, dentro del corte (js/sigwx.js →
+     sigwxPerfilCarga). */
+  const REFS = [["sigwx", "SIGWX"], ["barbas", "Barbas"], ["jet", "Jet"], ["tropo", "Tropo"], ["iso0", "Iso-0"], ["perfil", "Perfil"], ["engel", "Engel"]];
+  let overlay = "TEMP", refState = { sigwx: 1, barbas: 1, jet: 1, tropo: 1, iso0: 1, perfil: 1, engel: 0 }, capasOpen = false;
+  let SX = null, sxKey = "";
   const lR = {}; REFS.forEach(r => lR[r[0]] = refState[r[0]]);
   /* El perfil arranca en la hora del VUELO, no en un desplazamiento fijo. Estaba en 6,
      o sea «dentro de seis horas»: el corte que veía el piloto no era el de su vuelo, y
@@ -46574,6 +46586,16 @@ function mountBrefProfile(host, leg, compact, onOpen) {
   let samples = null;
   (function () { try { const rc = (typeof getRouteCoords === "function") ? getRouteCoords(leg.dep, leg.arr) : null; if (rc && rc.length >= 2) { const n = 5, out = []; for (let i = 0; i < n; i++) { const f = i / (n - 1), tt = f * (rc.length - 1), lo = Math.floor(tt), hi = Math.min(rc.length - 1, lo + 1), fr = tt - lo; let la = rc[lo][0] + (rc[hi][0] - rc[lo][0]) * fr, ln = rc[lo][1] + (rc[hi][1] - rc[lo][1]) * fr; if (Math.abs(la) > 90) { const tmp = la; la = ln; ln = tmp; } out.push({ lat: la, lon: ln }); } samples = out; const A = out[0], B = out[out.length - 1], f1 = A.lat * Math.PI / 180, f2 = B.lat * Math.PI / 180, dl = (B.lon - A.lon) * Math.PI / 180; routeTrack = (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360; } } catch (e) { samples = null; } })();
   function hourIdx() { return WX ? Math.max(0, Math.min(WX.time.length - 1, WX.baseIdx + tHour)) : 0; }
+  /* el SIGWX y los SIGMET de la hora que se mira; la carga va por pronóstico (cacheada en sigwx.js) */
+  function loadSX() {
+    if (!samples || typeof window.sigwxPerfilCarga !== "function") return;
+    const ms = baseTime.getTime() + tHour * 3600e3, k = tHour + "|" + CRZ;
+    if (k === sxKey) return; sxKey = k;
+    window.sigwxPerfilCarga({ pts: samples.map(s => [s.lon, s.lat]), ms: ms, fl: CRZ }, function (r) {
+      if (k !== sxKey) return;
+      SX = r; needDraw = true; try { window.__perfilSigwx = r; } catch (e) {}
+    });
+  }
   function buildCols() { if (!wxLoaded || !WX) { COLS = null; return; } const idx = hourIdx(); const cols = WX.loc.map(L => { const h = L.hourly; const prof = []; for (let k = 0; k < LV.length; k++) { const lv = LV[k]; const ta = h["temperature_" + lv.hpa + "hPa"], sa = h["wind_speed_" + lv.hpa + "hPa"], da = h["wind_direction_" + lv.hpa + "hPa"], ra = h["relative_humidity_" + lv.hpa + "hPa"]; if (!ta || ta[idx] == null) continue; const wsp = (sa && sa[idx] != null) ? sa[idx] : 0, wdir = (da && da[idx] != null) ? da[idx] : 0, a = wdir * Math.PI / 180; prof.push({ fl: lv.fl, t: ta[idx], u: wsp * Math.sin(a), v: wsp * Math.cos(a), rh: (ra && ra[idx] != null) ? ra[idx] : 50 }); } prof.sort((p, q) => p.fl - q.fl); return prof; }); COLS = cols.some(p => p.length < 2) ? null : cols; }
   function ipKey(prof, fl, key) { const n = prof.length; if (fl <= prof[0].fl) return prof[0][key]; if (fl >= prof[n - 1].fl) return prof[n - 1][key]; for (let i = 0; i < n - 1; i++) { if (fl <= prof[i + 1].fl) { const a = prof[i], b = prof[i + 1], k = (fl - a.fl) / (b.fl - a.fl); return a[key] + (b[key] - a[key]) * k; } } return prof[n - 1][key]; }
   function colsAt(x, fl) { const s = clamp(x, 0, 1) * (COLS.length - 1), lo = Math.floor(s), hi = Math.min(COLS.length - 1, lo + 1), fr = s - lo, A = COLS[lo], B = COLS[hi]; return { t: ipKey(A, fl, "t") * (1 - fr) + ipKey(B, fl, "t") * fr, u: ipKey(A, fl, "u") * (1 - fr) + ipKey(B, fl, "u") * fr, v: ipKey(A, fl, "v") * (1 - fr) + ipKey(B, fl, "v") * fr, rh: ipKey(A, fl, "rh") * (1 - fr) + ipKey(B, fl, "rh") * fr }; }
@@ -46718,6 +46740,29 @@ function mountBrefProfile(host, leg, compact, onOpen) {
     if (lR.iso0 > 0.04) { ctx.save(); ctx.globalAlpha = lR.iso0; ctx.strokeStyle = "rgba(90,170,255,.95)"; ctx.lineWidth = 1.5; ctx.shadowColor = "rgba(90,170,255,.5)"; ctx.shadowBlur = 5; ctx.beginPath(); poly(ctx, GEO.iso0); ctx.stroke(); ctx.shadowBlur = 0; ctx.fillStyle = "rgba(130,195,255,1)"; ctx.font = "10px " + MONO; ctx.fillText("ISO 0°C", x0 + 4, GEO.iso0[0].py - 5); ctx.restore(); }
     if (lR.jet > 0.04) { ctx.save(); ctx.globalAlpha = lR.jet; ctx.strokeStyle = "rgba(255,210,80,.9)"; ctx.lineWidth = 2.4; ctx.shadowColor = "rgba(255,200,60,.7)"; ctx.shadowBlur = 10; ctx.beginPath(); poly(ctx, GEO.jet); ctx.stroke(); ctx.shadowBlur = 0; if (GEO.jp) { ctx.fillStyle = "rgba(255,218,95,1)"; ctx.font = "700 11px " + MONO; ctx.shadowColor = "rgba(0,8,20,.9)"; ctx.shadowBlur = 4; ctx.fillText("JET " + Math.round(GEO.jb) + "kt", GEO.jp.px - 18, GEO.jp.py - 8); ctx.shadowBlur = 0; } ctx.restore(); }
     if (lR.engel > 0.04) { ctx.globalAlpha = lR.engel; ctx.drawImage(buf.ice, 0, 0, buf.ice.width, buf.ice.height, 0, 0, W, H); ctx.globalAlpha = 1; }
+    /* SIGWX y SIGMET: cada área de su base a su tope sobre los tramos de la ruta que cruza; a trazos
+       la turbulencia y el SIGMET; más gruesa si toca tu FL. El chorro del WAFS, con su nivel y velocidad. */
+    if (lR.sigwx > 0.04 && SX) {
+      ctx.save(); ctx.globalAlpha = lR.sigwx; ctx.textAlign = "left";
+      const puestos = [];
+      SX.areas.forEach(a => {
+        const x0 = X(a.f0), x1 = Math.max(x0 + 4, X(a.f1)), yT = Y(Math.min(FLMAX, a.top)), yB = Y(Math.max(0, a.base));
+        ctx.fillStyle = a.col + (a.k === "CB" ? "3a" : "26"); ctx.fillRect(x0, yT, x1 - x0, yB - yT);
+        ctx.setLineDash(a.k === "TURB" || a.k === "SIGMET" ? [5, 4] : []); ctx.strokeStyle = a.col; ctx.lineWidth = a.toca ? 2 : 1.2;
+        ctx.strokeRect(x0 + .5, yT + .5, x1 - x0 - 1, yB - yT - 1); ctx.setLineDash([]);
+        const fila = puestos.filter(f => Math.abs(f - x0) < 90).length; puestos.push(x0);
+        ctx.font = "700 9.5px " + MONO; ctx.fillStyle = a.col; ctx.shadowColor = "rgba(0,8,20,.95)"; ctx.shadowBlur = 4;
+        ctx.fillText(a.lbl, x0 + 3, Math.max(M.t + 10, yT - 3) + fila * 12); ctx.shadowBlur = 0;
+      });
+      SX.jets.forEach(j => {
+        const px = X(j.f), py = Y(j.fl), t = "JET " + j.kt + " kt FL" + j.fl;
+        ctx.font = "700 9.5px " + MONO; const w = ctx.measureText(t).width + 10;
+        ctx.fillStyle = "rgba(2,20,12,.82)"; ctx.strokeStyle = j.col; ctx.lineWidth = 1;
+        ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(px - w / 2, py - 8, w, 16, 8); else ctx.rect(px - w / 2, py - 8, w, 16); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = j.col; ctx.textAlign = "center"; ctx.fillText(t, px, py + 3.5); ctx.textAlign = "left";
+      });
+      ctx.restore();
+    }
     if (lR.perfil > 0.04) { ctx.save(); ctx.globalAlpha = lR.perfil; const n = Math.floor(profP * (GEO.prof.length - 1)); ctx.strokeStyle = P.cyan; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.shadowColor = P.cyan; ctx.shadowBlur = 11; ctx.beginPath(); for (let i = 0; i <= n; i++) { const p = GEO.prof[i]; i === 0 ? ctx.moveTo(p.px, p.py) : ctx.lineTo(p.px, p.py); } ctx.stroke(); ctx.shadowBlur = 0; const lead = GEO.prof[n]; if (lead && profP < 1) { ctx.fillStyle = "#fff"; ctx.shadowColor = P.cyan; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(lead.px, lead.py, 3.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0; } if (profP > 0.5) { ctx.shadowColor = "rgba(0,8,20,.9)"; ctx.shadowBlur = 4; [["TOC", 0.14], ["TOD", 0.86]].forEach(d => { const xx = d[1]; ctx.fillStyle = P.cyan; ctx.beginPath(); ctx.arc(X(xx), Y(CRZ), 3, 0, 7); ctx.fill(); ctx.fillStyle = P.white; ctx.font = "10px " + MONO; ctx.fillText(d[0], X(xx) - 8, Y(CRZ) - 9); }); ctx.fillStyle = P.cyan; ctx.font = "700 11px " + MONO; ctx.fillText("FL" + CRZ + (leg.cruiseSrc === "ofp" ? " OFP" : " est"), X(0.5) - 18, Y(CRZ) - 9); } ctx.restore(); }
     ctx.fillStyle = P.dim; ctx.font = "7.5px " + MONO; [0, 100, 200, 300, 400].forEach((fl, i) => { if (fl > FLMAX) return; const py = Y(fl); ctx.fillText("" + fl, 1, py + 3); ctx.fillStyle = P.dimmer; ctx.fillText([1013, 843, 701, 572, 466][i], W - M.r + 1, py + 3); ctx.fillStyle = P.dim; });
     ctx.fillStyle = P.dimmer; ctx.fillText("FL", 2, M.t - 3); ctx.fillText("hPa", W - M.r + 1, M.t - 3);
@@ -46738,7 +46783,7 @@ function mountBrefProfile(host, leg, compact, onOpen) {
   $("cxwrap").addEventListener("touchstart", ev => { if (ev.touches[0]) { ptrCursor(ev.touches[0].clientX, ev.touches[0].clientY); ev.preventDefault(); } }, { passive: false });
   $("cxwrap").addEventListener("touchmove", ev => { if (ev.touches[0]) { ptrCursor(ev.touches[0].clientX, ev.touches[0].clientY); ev.preventDefault(); } }, { passive: false });
   $("cxwrap").addEventListener("mouseleave", () => { cursorX = null; cursorY = null; tip.style.opacity = 0; needDraw = true; });
-  function setTime(v, fromPlay) { tHour = v; dirty = true; buildCols(); let hh, dd; if (WX) { const ts = WX.time[hourIdx()] || ""; dd = ts.slice(8, 10); hh = ts.slice(11, 13); } else { const dt = new Date(baseTime.getTime() + tHour * 3600e3); hh = String(dt.getUTCHours()).padStart(2, "0"); dd = String(dt.getUTCDate()).padStart(2, "0"); } $("valid").textContent = "VÁLIDO " + dd + "/" + hh + "00Z · +" + tHour + "h"; $("tlab").textContent = "+" + tHour + "h · " + hh + "Z"; if (fromPlay) $("time").value = tHour; if (selWpt) drawSnd(); updateInfo(); }
+  function setTime(v, fromPlay) { tHour = v; dirty = true; buildCols(); loadSX(); let hh, dd; if (WX) { const ts = WX.time[hourIdx()] || ""; dd = ts.slice(8, 10); hh = ts.slice(11, 13); } else { const dt = new Date(baseTime.getTime() + tHour * 3600e3); hh = String(dt.getUTCHours()).padStart(2, "0"); dd = String(dt.getUTCDate()).padStart(2, "0"); } $("valid").textContent = "VÁLIDO " + dd + "/" + hh + "00Z · +" + tHour + "h"; $("tlab").textContent = "+" + tHour + "h · " + hh + "Z"; if (fromPlay) $("time").value = tHour; if (selWpt) drawSnd(); updateInfo(); }
   function updateInfo() { var su = 0, sv = 0, nn = 0; for (var xx = 0; xx <= 1; xx += 0.05) { var u, v; if (COLS) { var c = colsAt(xx, CRZ); u = c.u; v = c.v; } else { var sp = windSpd(CRZ, xx, tHour), aa = windDir(CRZ, xx) * Math.PI / 180; u = sp * Math.sin(aa); v = sp * Math.cos(aa); } su += u; sv += v; nn++; } var mspd = Math.round(Math.hypot(su / nn, sv / nn)); var mdir = Math.round((Math.atan2(su / nn, sv / nn) * 180 / Math.PI + 360) % 360); if (mdir === 0) mdir = 360; var mwEl = $("meanwind"); if (mwEl) mwEl.textContent = "RUMBO " + Math.round(routeTrack) + "° · VIENTO MED " + ("" + mdir).padStart(3, "0") + "°/" + mspd + "kt"; let mE = 0, eFL = CRZ; for (let x = 0; x <= 1; x += 0.04) for (let fl = 40; fl <= FLMAX; fl += 10) { const v = edr(fl, x, tHour); if (v > mE) { mE = v; eFL = fl; } } let jmax = 0, jfl = CRZ; for (let x = 0; x <= 1; x += 0.05) for (let fl = 240; fl <= FLMAX; fl += 10) { const s = windSpd(fl, x, tHour); if (s > jmax) { jmax = s; jfl = fl; } } const oat = Math.round(temp(CRZ, 0.5, tHour)); const ws = windSpd(CRZ, 0.5, tHour), wd = windDir(CRZ, 0.5), comp = Math.round(ws * Math.cos((wd - routeTrack) * Math.PI / 180)); const compSigned = -comp; const compTxt = (compSigned >= 0 ? "+" : "") + compSigned + "kt " + (compSigned >= 0 ? "COLA" : "CARA"); let icMax = 0; for (let x = 0; x <= 1; x += 0.05) for (let fl = 20; fl <= 200; fl += 10) icMax = Math.max(icMax, icing(fl, x)); const icTxt = icMax < 0.4 ? "NO" : icMax < 1.2 ? "LIGERO" : "MODERADO"; const _bpDay = (typeof document!=='undefined') && document.documentElement.classList.contains('day'); const _bpMap = {}; _bpMap[P.white]='#0C1B33'; _bpMap[P.red]='#C81E3A'; _bpMap['#FFB800']='#B45309'; _bpMap['#FFD75A']='#A16207'; _bpMap['#ff8a6a']='#C2410C'; _bpMap['#5dcaa5']='#047857'; _bpMap['#5ab6e8']='#0369A1'; _bpMap['#5ac8eb']='#0E7490'; const _vc = col => _bpDay ? (_bpMap[col] || col) : col; const _tileBg = _bpDay ? 'rgba(255,255,255,0.82)' : 'rgba(2,16,42,0.92)'; const _tileBd = _bpDay ? 'rgba(20,65,130,0.22)' : P.line; const _labC = _bpDay ? '#41557A' : '#dceeff'; const cards = [["TURB MÁX", edrLbl(mE) + " · FL" + Math.round(eFL / 10) * 10, mE >= 0.45 ? P.red : mE >= 0.2 ? "#FFB800" : P.white], ["JET", Math.round(jmax) + "kt · FL" + Math.round(jfl / 10) * 10, "#FFD75A"], ["OAT CRZ", oat + "°C", "#5ab6e8"], ["EDR PICO", mE.toFixed(2), "#FFB800"], ["VIENTO CRZ", compTxt, compSigned < 0 ? "#ff8a6a" : "#5dcaa5"], ["ENGELAMIENTO", icTxt, icMax >= 0.4 ? "#5ac8eb" : P.white]]; $("haz").innerHTML = cards.map(c => '<div style="background:'+_tileBg+';border:1px solid ' + _tileBd + ';border-radius:9px;padding:5px 9px;position:relative;overflow:hidden"><div style="position:absolute;left:0;top:0;bottom:0;width:2px;background:' + _vc(c[2]) + ';opacity:.7"></div><div style="font-size:8.5px;letter-spacing:.6px;font-weight:600;color:'+_labC+';font-family:' + MONO + '">' + c[0] + '</div><div style="font-size:11px;margin-top:2px;color:' + _vc(c[2]) + ';font-family:' + MONO + ';font-weight:700">' + c[1] + '</div></div>').join(""); }
   $("time").addEventListener("input", e => setTime(+e.target.value));
   const playBtn = $("play");
@@ -69776,6 +69821,9 @@ function laShareWrapped() {
     /* Ordenando las tarjetas del Home, arrastrar hacia abajo es mover una tarjeta,
        no pedir un refresco. */
     if(window.dhEditando && window.dhEditando()) return;
+    /* Dentro del Market Deck (js/mercados.js), que rueda por su cuenta encima del
+       Home: tirar hacia abajo ahí no puede recargar el Home de debajo. */
+    if(e.target && e.target.closest && e.target.closest('#merc-ov')) return;
     _ptrScrollEl = getScrollEl();
     var st = _ptrScrollEl ? _ptrScrollEl.scrollTop : window.scrollY;
     if(st > 2) return; // only activate at very top

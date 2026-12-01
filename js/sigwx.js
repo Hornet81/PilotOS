@@ -167,6 +167,176 @@
   }
 
   /* ══ proyección Mercator ══ */
+  /* ══ ANTIMERIDIANO · una línea que da la vuelta al mundo se PARTE ══
+     El chorro y la tropopausa del WAFS son líneas de miles de km: una que
+     nace en el Pacífico (172° E) y llega a Europa pasa por 180° y, ya en
+     −180/180, salta de +179 a −178. Unida a pelo, ese salto es una recta de
+     360° que cruza el mapa entero de este a oeste (1-dic-2026: «hay una
+     corriente en chorro que cruza todo el mundo», con las flechas apuntando
+     al oeste porque el salto va hacia el oeste). Se parte la línea donde dos
+     vértices seguidos se separan más de 180° de longitud. Los polígonos no
+     se tocan: partirlos rompería el relleno, y en el encuadre de Europa no
+     cruza ninguno. */
+  function partirAntimeridiano(j) {
+    if (!j || !j.layers) return j;
+    Object.keys(j.layers).forEach(function (k) {
+      (j.layers[k] || []).forEach(function (f) {
+        if (!f || !f.c || f.t === 'Polygon') return;
+        var out = [];
+        f.c.forEach(function (r) {
+          var cur = [];
+          for (var i = 0; i < r.length; i++) {
+            if (cur.length && Math.abs(r[i][0] - cur[cur.length - 1][0]) > 180) {
+              if (cur.length > 1) out.push(cur);
+              cur = [];
+            }
+            cur.push(r[i]);
+          }
+          if (cur.length > 1 || (cur.length && r.length === 1)) out.push(cur);
+        });
+        if (out.length) f.c = out;
+      });
+    });
+    return j;
+  }
+  try { window.sigwxPartirAntimeridiano = partirAntimeridiano; } catch (e) {}
+
+  /* ══ EL SIGWX Y LOS SIGMET A LO LARGO DE LA RUTA, PARA EL PERFIL VERTICAL ══
+     Desde el 1-dic-2026 el perfil vive en la pestaña PERFIL («ya tenemos uno
+     hecho, trasládalo allí»): las áreas del SIGWX (CB, turbulencia, hielo) y
+     los SIGMET que la ruta cruza, de su base a su tope, y el núcleo del chorro
+     cuando pasa cerca, en FRACCIÓN de la ruta (0 = salida, 1 = llegada) y FL.
+     Puro: no sabe de pantallas. La carta lo usa igual para su resumen. */
+  function dentroPoly(p, poly) {
+    var ins = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var yi = poly[i][1], yj = poly[j][1];
+      if ((yi > p[1]) !== (yj > p[1]) &&
+          p[0] < (poly[j][0] - poly[i][0]) * (p[1] - yi) / (yj - yi) + poly[i][0]) ins = !ins;
+    }
+    return ins;
+  }
+  function nmEntre(a, b) {
+    var r = Math.PI / 180, dl = (b[1] - a[1]) * r, dn = (b[0] - a[0]) * r;
+    var q = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dn / 2) * Math.sin(dn / 2);
+    return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(q)));
+  }
+  /* la ruta cada ~20 NM: el punto medio de cada tramo y su fracción */
+  function tramosRuta(pts) {
+    if (!pts || pts.length < 2) return null;
+    var out = [], tot = 0;
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], b = pts[i], d = nmEntre(a, b); if (!(d > 0)) continue;
+      var n = Math.max(1, Math.ceil(d / 20));
+      for (var k = 0; k < n; k++) {
+        var tm = (k + 0.5) / n;
+        out.push({ m: [a[0] + (b[0] - a[0]) * tm, a[1] + (b[1] - a[1]) * tm], d0: tot + d * k / n, d: d / n });
+      }
+      tot += d;
+    }
+    if (!out.length) return null;
+    out.forEach(function (sg) { sg.f0 = sg.d0 / tot; sg.f1 = (sg.d0 + sg.d) / tot; });
+    return out;
+  }
+  function perfilSigwx(segs, layers, sigmets, fl) {
+    var P2 = { areas: [], jets: [] };
+    if (!segs || !segs.length) return P2;
+    var tt = window.t || function (x) { return x; };
+    var tramoF = function (ring) {
+      var d = segs.filter(function (sg) { return dentroPoly(sg.m, ring); });
+      return d.length ? [d[0].f0, d[d.length - 1].f1] : null;
+    };
+    if (layers) {
+      ['CB', 'TURB', 'ICING'].forEach(function (k) {
+        (layers[k] || []).forEach(function (f) {
+          var ring = f && f.c && f.c[0]; if (!ring || ring.length < 3) return;
+          var fr2 = tramoF(ring); if (!fr2) return;
+          var p = f.p || {}, top = flNum(p.top), base = k === 'CB' ? 0 : flNum(p.base);
+          var sev = /SEV/i.test(p.severity || '');
+          P2.areas.push({ k: k, col: LAY[k].col, f0: fr2[0], f1: fr2[1], base: base == null ? 0 : base, top: top == null ? 450 : top, sev: sev,
+            lbl: (k === 'CB' ? (p.extent ? p.extent + ' ' : '') + 'CB' : k === 'TURB' ? 'TURB ' + (sev ? 'SEV' : 'MOD') : tt('HIELO') + ' ' + (sev ? 'SEV' : 'MOD')) +
+                 (top != null ? ' FL' + top : ''), toca: affects(p, k, fl) });
+        });
+      });
+      /* el chorro: el punto del eje más cercano a la ruta, si pasa a < 1,5° */
+      (layers.JET || []).forEach(function (f) {
+        var fle = (f.p && f.p.fleche) || []; if (!fle.length) return;
+        var mejor = null;
+        segs.forEach(function (sg) {
+          fle.forEach(function (a) {
+            var d = Math.hypot((a.lon - sg.m[0]) * Math.cos(sg.m[1] * Math.PI / 180), a.lat - sg.m[1]);
+            if (d < 1.5 && (!mejor || d < mejor.d)) mejor = { d: d, f: (sg.f0 + sg.f1) / 2, fl: a.h, kt: a.s };
+          });
+        });
+        if (mejor && mejor.fl) { mejor.col = LAY.JET.col; P2.jets.push(mejor); }
+      });
+    }
+    (sigmets || []).forEach(function (sg) {
+      if (!sg || !sg.pts || sg.pts.length < 3) return;
+      var fr2 = tramoF(sg.pts); if (!fr2) return;
+      P2.areas.push({ k: 'SIGMET', col: '#FF7A59', f0: fr2[0], f1: fr2[1], base: sg.base || 0, top: sg.top || 450,
+        lbl: 'SIGMET ' + [sg.qual, sg.hazard].filter(Boolean).join(' ') + (sg.top ? ' FL' + sg.top : ''),
+        toca: (!sg.top || fl <= sg.top + 10) && fl >= (sg.base || 0) - 10 });
+    });
+    return P2;
+  }
+  /* Carga para la pestaña PERFIL: el SIGWX del pronóstico más cercano a `ms`
+     (el ciclo se sabe con la primera petición) y los SIGMET vigentes a esa
+     hora. Dos orígenes, como en la carta. cb(null) si no hay nada. */
+  var _perfCache = {};
+  function perfilBases() {
+    var b = [], cfg = (typeof ldBackendUrl === 'function') ? ldBackendUrl() : '';
+    try { var hn = location.hostname;
+      if (/^https?:/.test(location.origin) && hn !== 'pilotos.aero' && hn !== 'www.pilotos.aero') b.push(location.origin); } catch (e) {}
+    if (cfg && b.indexOf(cfg) < 0) b.push(cfg);
+    return b;
+  }
+  function perfilPide(ruta, valido) {
+    var bases = perfilBases(), i = 0;
+    function una() {
+      if (i >= bases.length) return Promise.reject(new Error('sin respuesta'));
+      var base = bases[i++];
+      var ctl = window.AbortController ? new AbortController() : null;
+      var techo = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+      return fetch(base + ruta, ctl ? { signal: ctl.signal } : {})
+        .then(function (r) { return r.json(); })
+        .then(function (j) { clearTimeout(techo); if (valido(j)) return j; throw new Error('sin datos'); })
+        .catch(function (e) { clearTimeout(techo); if (i < bases.length) return una(); throw e; });
+    }
+    if (_perfCache[ruta]) return _perfCache[ruta];
+    var pr = una();
+    _perfCache[ruta] = pr;
+    pr.catch(function () { delete _perfCache[ruta]; });
+    return pr;
+  }
+  function sigwxPerfilCarga(o, cb) {
+    var segs = tramosRuta(o.pts); if (!segs) { cb(null); return; }
+    var lo = o.pts.map(function (q) { return q[0]; }), la = o.pts.map(function (q) { return q[1]; });
+    var bb = [Math.min.apply(null, lo).toFixed(1), Math.min.apply(null, la).toFixed(1), Math.max.apply(null, lo).toFixed(1), Math.max.apply(null, la).toFixed(1)].join(',');
+    var okSw = function (j) { return j && j.layers && j.cycle; };
+    var sw = perfilPide('/api/wx/sigwx?hour=12&bbox=' + bb, okSw).then(function (j) {
+      var cyc = j.cycle || '';
+      var cycMs = Date.UTC(+cyc.slice(0, 4), +cyc.slice(4, 6) - 1, +cyc.slice(6, 8), +cyc.slice(9, 11));
+      var best = 12, bd = Infinity;
+      HOURS.forEach(function (H) { var d = Math.abs(cycMs + H * 3600000 - o.ms); if (d < bd) { bd = d; best = H; } });
+      return best === 12 ? j : perfilPide('/api/wx/sigwx?hour=' + best + '&bbox=' + bb, okSw);
+    }).then(partirAntimeridiano).catch(function () { return null; });
+    var sg = perfilPide('/api/wx/sigmet', function (j) { return j && j.ok; }).catch(function () { return null; });
+    Promise.all([sw, sg]).then(function (r) {
+      var j = r[0], sm = r[1];
+      var vivos = (sm && sm.sigmets || []).filter(function (s) {
+        var a = s.desde ? Date.parse(s.desde) : -Infinity, b = s.hasta ? Date.parse(s.hasta) : Infinity;
+        return o.ms >= a && o.ms <= b;
+      });
+      if (!j && !sm) { cb(null); return; }
+      var P2 = perfilSigwx(segs, j && j.layers, vivos, o.fl);
+      P2.ciclo = j ? String(j.cycle || '').slice(9, 11) + 'Z +' + j.hour + 'h' : null;
+      P2.sigmet = !!sm;
+      cb(P2);
+    });
+  }
+  try { window.sigwxPerfilCarga = sigwxPerfilCarga; window.sigwxPerfilDe = function (pts, layers, sigmets, fl) { return perfilSigwx(tramosRuta(pts), layers, sigmets, fl); }; } catch (e) {}
+
   function my(lat) { var p = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
     return Math.log(Math.tan(Math.PI / 4 + p / 2)) * 180 / Math.PI; }
   function unmy(y) { var p = y * Math.PI / 180;
@@ -537,6 +707,12 @@ window.pilotosParseRoute = parseRouteWithNames;
     var _rfr = useState(null), rF = _rfr[0], setRF = _rfr[1];
     var _rfa = useState(false), rFlAb = _rfa[0], setRFlAb = _rfa[1];    // lista de niveles (móvil)
     var _rca = useState(false), rCapAb = _rca[0], setRCapAb = _rca[1];  // hoja de capas
+    /* móvil (1-dic-2026, «el cuadro del mapa está demasiado cargado»): el resumen
+       enseña UN aviso y el resto se despliega; el sello es un punto con la hora */
+    var _rra = useState(false), rResAb = _rra[0], setRResAb = _rra[1];
+    var _rfz = useState(false), rFrAb = _rfz[0], setRFrAb = _rfz[1];
+    /* perfil vertical debajo de la carta: escondido de entrada; una pestaña «PERFIL» lo abre (1-dic-2026) */
+    var _rpf = useState(false), rPerf = _rpf[0], setRPerf = _rpf[1];
     var trackRef = useRef(null), arrastraPista = useRef(false);
     var R_FLS = [280, 300, 320, 340, 360, 380, 400];
     var _ra = useState(800),   rAncho = _ra[0],  setRAncho = _ra[1];   // ancho del mapa (px CSS)
@@ -1107,6 +1283,34 @@ window.pilotosParseRoute = parseRouteWithNames;
       return R;
     })();
 
+    /* ══ el PERFIL vertical de la carta: las áreas y el chorro salen de la MISMA
+       función que la pestaña PERFIL (perfilSigwx); aquí se añaden la trayectoria
+       (subida, crucero a tu FL, bajada) y la tropopausa del WAFS ══ */
+    var rPerfil = (function () {
+      if (!RM) return null;
+      var P2 = perfilSigwx(RM.s, rCap.sigwx && data && data.layers, rCap.sigmet ? rSigVivos : [], rFl);
+      P2.trop = [];
+      var tot = RM.tot;
+      var subida = Math.min(0.45, (rFl * 100 / 1000 * 3.3) / tot), bajada = Math.min(0.45, (rFl * 100 / 1000 * 3) / tot);
+      P2.tray = [[0, 0], [subida, rFl], [1 - bajada, rFl], [1, 0]];
+      if (rCap.sigwx && data && data.layers) {
+        /* la tropopausa: la línea más cercana, por tramo (hasta 6°) */
+        var tps = (data.layers.TROP || []).filter(function (f) { return f && f.c && f.p && flNum(f.p.height); });
+        if (tps.length) RM.s.forEach(function (sg, ix) {
+          if (ix % 3) return;
+          var best = null;
+          tps.forEach(function (f) {
+            (f.c[0] && typeof f.c[0][0] === 'number' ? f.c : f.c[0] || []).forEach(function (q) {
+              var d = Math.hypot((q[0] - sg.m[0]) * Math.cos(sg.m[1] * Math.PI / 180), q[1] - sg.m[1]);
+              if (d < 6 && (!best || d < best.d)) best = { d: d, h: flNum(f.p.height) };
+            });
+          });
+          if (best) P2.trop.push([(sg.f0 + sg.f1) / 2, best.h]);
+        });
+      }
+      return P2;
+    })();
+
     /* ── 1 · SIGWX ── */
     useEffect(function () {
       var dead = false;
@@ -1120,7 +1324,7 @@ window.pilotosParseRoute = parseRouteWithNames;
       }).then(function (j) {
         if (dead) return;
         if (j && j.error) throw new Error(j.error);
-        setData(j);
+        setData(partirAntimeridiano(j));
       }).catch(function (e) {
         if (!dead) setErr(e.message || 'sin conexión');
       });
@@ -2222,12 +2426,14 @@ window.pilotosParseRoute = parseRouteWithNames;
           var rg = rcap.g, pxg = cam.sc * cam.z;                 // píxeles por grado
           /* una barba cada ~46 px (la densidad de la maqueta); el paso va por índice ABSOLUTO de la rejilla,
              así que al arrastrar no saltan de sitio */
-          var paso = Math.max(1, Math.ceil(46 / (pxg * rg.d)));
+          /* en el móvil (< 640 px) más separadas: a 46 px la carta pequeña era una manta de barbas */
+          var sepB = rAncho < 640 ? 62 : 46;
+          var paso = Math.max(1, Math.ceil(sepB / (pxg * rg.d)));
           /* en vertical Mercator ESTIRA (~1/cos lat): con el mismo paso las filas
              salían a 90 px y el móvil girado se quedaba con tres filas sueltas.
              Paso propio para las filas, con la latitud media de la rejilla
              (constante: el paso sigue siendo por índice absoluto) */
-          var pasoJ = Math.max(1, Math.ceil(54 * Math.cos(48 * Math.PI / 180) / (pxg * rg.d)));
+          var pasoJ = Math.max(1, Math.ceil(sepB * 1.17 * Math.cos(48 * Math.PI / 180) / (pxg * rg.d)));
           var colV = day
             ? function (k) { return k >= 100 ? '#B45309' : k >= 60 ? '#7C6A00' : '#2F6F1A'; }
             : function (k) { return k >= 100 ? '#FFC24D' : k >= 60 ? '#E4F264' : '#A8EB7A'; };
@@ -3115,6 +3321,9 @@ window.pilotosParseRoute = parseRouteWithNames;
                    boxShadow: day ? '0 8px 24px rgba(12,27,51,.25)' : 'none',
                    color: C_TX, fontFamily: sans };
       var BAR = MOV ? 54 : 62;                  // alto de la barra del vuelo
+      var perfilOn = !!(rPerfil && rSpan) && rPerf;
+      var PH = perfilOn ? (MOV ? 88 : 120) : 0;
+      var BAR_T = BAR + PH;
       var out = [];
       var hhz = function (ms) { var d = new Date(ms); return ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2) + 'Z'; };
       var colComp = function (c) { return c == null ? 'rgba(255,255,255,.22)' : c <= -15 ? '#FFB020' : c >= 15 ? '#2BE5A0' : '#E4F264'; };
@@ -3131,15 +3340,23 @@ window.pilotosParseRoute = parseRouteWithNames;
           h('span', null, 'FL' + f), h('span', { style: { fontSize: 8.5, letterSpacing: '.1em', color: a ? '#1a0016' : C_ACC } }, crz ? 'CRZ' : ''));
       };
       var colDer = [];
-      if (MOV) {
-        colDer.push(h('button', { key: 'flb', 'aria-expanded': rFlAb ? 'true' : 'false', 'data-enruta-flbtn': '1',
-          onClick: function () { setRFlAb(!rFlAb); setRCapAb(false); },
-          style: Object.assign({}, CAJA, { position: 'relative', height: BTN, padding: '0 12px', cursor: 'pointer', fontFamily: mono, fontSize: 13, fontWeight: 700,
-                                           background: RUTA_C, color: '#1a0016', border: 0 }) }, 'FL' + rFl + ' ▾'));
-      }
-      if (!MOV || rFlAb) colDer.push(h('div', { key: 'fl', role: 'group', 'aria-label': tt('Nivel de vuelo'),
+      var abreSolo = function (k) { setRFlAb(k === 'fl' ? !rFlAb : false); setRCapAb(k === 'cap' ? !rCapAb : false); setRResAb(k === 'res' ? !rResAb : false); setRFrAb(k === 'fr' ? !rFrAb : false); };
+      /* en el móvil el NIVEL va arriba a la izquierda, junto al aviso (1-dic-2026):
+         la columna derecha se queda con capas, encuadrar y pantalla completa */
+      /* móvil: el NIVEL es un botón cuadrado arriba de la columna derecha (el número
+         grande, «FL» pequeño); la lista se abre debajo y rueda dentro de la columna */
+      var flBoton = MOV ? h('button', { key: 'flb', 'aria-expanded': rFlAb ? 'true' : 'false', 'data-enruta-flbtn': '1',
+          'aria-label': tt('Nivel de vuelo') + ' FL' + rFl,
+          onClick: function () { abreSolo('fl'); },
+          style: Object.assign({}, CAJA, { position: 'relative', width: BTN, height: BTN, padding: 0, cursor: 'pointer', alignSelf: 'flex-end',
+                                           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1,
+                                           fontFamily: mono, fontWeight: 700, background: RUTA_C, color: '#1a0016', border: 0 }) },
+          h('span', { style: { fontSize: 8, letterSpacing: '.08em' } }, 'FL ' + (rFlAb ? '▴' : '▾')), h('span', { style: { fontSize: 14 } }, String(rFl))) : null;
+      var flLista = (!MOV || rFlAb) ? h('div', { key: 'fl', role: 'group', 'aria-label': tt('Nivel de vuelo'),
           style: Object.assign({}, CAJA, { position: 'relative', padding: 3, display: 'flex', flexDirection: 'column', gap: 2 }) },
-        R_FLS.slice().reverse().map(flBtn)));
+        R_FLS.slice().reverse().map(flBtn)) : null;
+      if (MOV) colDer.push(flBoton);
+      colDer.push(flLista);
       var capDefs = [
         ['viento', 'Viento y temperatura', 'ECMWF IFS 0,25°', '#E4F264'],
         ['sigmet', 'SIGMET', 'AWC · aviationweather.gov', '#FF7A59'],
@@ -3150,7 +3367,7 @@ window.pilotosParseRoute = parseRouteWithNames;
       var icCapas = h('svg', { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: C_TX, strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': 'true' },
         h('path', { d: 'M12 3l9 5-9 5-9-5z' }), h('path', { d: 'M3 13l9 5 9-5' }));
       colDer.push(h('button', { key: 'capb', 'aria-label': tt('Capas'), title: tt('Capas'), 'aria-expanded': rCapAb ? 'true' : 'false', 'data-enruta-capas': '1',
-        onClick: function () { setRCapAb(!rCapAb); setRFlAb(false); },
+        onClick: function () { abreSolo('cap'); },
         style: Object.assign({}, CAJA, { position: 'relative', width: BTN, height: BTN, padding: 0, cursor: 'pointer', alignSelf: 'flex-end',
                                          display: 'flex', alignItems: 'center', justifyContent: 'center',
                                          border: rCapAb ? '1px solid ' + C_ACC : CAJA.border }) }, icCapas));
@@ -3191,7 +3408,7 @@ window.pilotosParseRoute = parseRouteWithNames;
         })));
       var conCorte = !!(rPto && rCap.viento && rVto && rVto.d);
       out.push(h('div', { key: 'der', 'data-enruta-der': '1', style: { position: 'absolute', right: MOV ? 8 : 12, top: arriba, zIndex: 5,
-          display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, maxHeight: cpx('100% - ' + (BAR + 16) + 'px - ' + px(arriba), 0), overflowY: 'auto' } }, colDer));
+          display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, maxHeight: cpx('100% - ' + (BAR_T + 16 + (rPerfil && rSpan ? 36 : 0)) + 'px - ' + px(arriba), 0), overflowY: 'auto' } }, colDer));   // +36: la pestaña PERFIL encima de la barra
 
       /* ── arriba a la izquierda: el RESUMEN del vuelo ── */
       var chips = [], RES = rResumen;
@@ -3219,11 +3436,10 @@ window.pilotosParseRoute = parseRouteWithNames;
                    fontFamily: sans, fontSize: 13, fontWeight: 600, border: '1px solid rgba(255,122,89,.7)', background: 'rgba(42,15,10,.86)', color: '#FFD9CE',
                    backdropFilter: day ? 'blur(12px)' : 'none', WebkitBackdropFilter: day ? 'blur(12px)' : 'none' }, chipT) },
           ic('#FF9E85'),
-          h('span', { style: MOV ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } : null }, h('span', null, tt('Tu ruta cruza')), ' ' + cruces.length + ' SIGMET · ' + [c0.s.qual, c0.s.hazard].filter(Boolean).join(' ') +
+          h('span', { style: MOV ? { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } : null }, MOV ? null : h('span', null, tt('Tu ruta cruza')), (MOV ? '' : ' ' + cruces.length + ' ') + 'SIGMET · ' + (MOV ? [c0.s.hazard] : [c0.s.qual, c0.s.hazard]).filter(Boolean).join(' ') +
             (c0.s.top ? ' FL' + c0.s.top : '') + (c0.tramo && !MOV ? ' · ' + c0.tramo : ''))));
       }
       RES.sigwx.forEach(function (x, ix) {
-        if (MOV && (ix > 0 || chips.length >= 2)) return;
         var col = colDe(x.k, false);
         chips.push(h('button', { key: 'w' + ix, 'data-enruta-resumen': x.k, onClick: function () { setRF(x.f); },
           style: Object.assign({ minHeight: 40, padding: '4px 13px', borderRadius: 20, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left',
@@ -3232,8 +3448,26 @@ window.pilotosParseRoute = parseRouteWithNames;
           h('span', { style: { width: 8, height: 8, borderRadius: 4, background: col } }),
           h('span', null, x.txt + (x.tramo && !MOV ? ' · ' + x.tramo : ''))));
       });
-      if (chips.length) out.push(h('div', { key: 'resumen', 'data-enruta-resumenes': chips.length, style: { position: 'absolute', left: MOV ? 8 : 12, top: arriba, zIndex: 4,
-          right: MOV ? 112 : (rCapAb ? 270 : 140), display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start' } }, chips));
+      if (MOV && chips.length) {
+        /* ★ móvil: UNA fila — el nivel y el aviso más serio (SIGMET, luego SIGWX, luego el
+           viento) — y un «+N» que despliega el resto. Con todo a la vista, la carta
+           de un móvil era cajas encima de cajas. */
+        var orden = chips.slice(1).concat(chips.slice(0, 1));
+        if (!(RES.viento)) orden = chips.slice();
+        var primero = orden[0], resto = orden.slice(1);
+        var masB = resto.length ? h('button', { key: 'mas', 'data-enruta-masres': resto.length, 'aria-expanded': rResAb ? 'true' : 'false',
+            'aria-label': tt('Ver todos los avisos'), onClick: function () { abreSolo('res'); },
+            style: Object.assign({}, CAJA, { position: 'relative', flex: '0 0 auto', height: 32, minWidth: 44, padding: '0 9px', borderRadius: 16, cursor: 'pointer',
+                     fontFamily: mono, fontSize: 11.5, fontWeight: 700, color: C_TX, border: rResAb ? '1px solid ' + C_ACC : CAJA.border }) },
+            rResAb ? '✕' : '+' + resto.length) : null;
+        var fila = h('div', { key: 'fila', style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' } },
+          primero ? h('div', { key: 'p', style: { minWidth: 0, flex: '0 1 auto', display: 'flex' } }, primero) : null, masB);
+        out.push(h('div', { key: 'resumen', 'data-enruta-resumenes': chips.length, style: { position: 'absolute', left: 8, top: arriba, zIndex: 5,
+            right: 60, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' } },
+          fila,
+          rResAb && resto.length ? h('div', { key: 'resto', style: { display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start', maxWidth: '100%' } }, resto) : null));
+      } else if (chips.length) out.push(h('div', { key: 'resumen', 'data-enruta-resumenes': chips.length, style: { position: 'absolute', left: 12, top: arriba, zIndex: 4,
+          right: rCapAb ? 270 : 140, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start' } }, chips));
 
       /* ── frescura, abajo a la izquierda ── */
       var vd = rVto && rVto.d;
@@ -3249,16 +3483,26 @@ window.pilotosParseRoute = parseRouteWithNames;
                    : h('div', { key: 'cab', style: { color: '#2BE5A0', fontWeight: 700 } },
                        h('span', null, tt('DESCARGADO')), ' ' + hhi(cuando) + ' · ', h('span', null, tt('VALE SIN RED'))))
         : h('div', { key: 'cab', style: { color: C_TX2, fontWeight: 700 } }, tt('DESCARGANDO…'));
-      var fresco = MOV
-        ? [cab, h('div', { key: 'l' }, 'ECMWF ' + (vd ? String(vd.run).slice(8, 10) + 'Z+' + vd.step : '—') + ' · SIGMET ' + (rSig ? rSigVivos.length : '—'))]
-        : [cab].concat(filas.map(function (f) {
+      var detalle = [cab].concat(filas.map(function (f) {
             return h('div', { key: f[0], style: { display: 'flex', justifyContent: 'space-between', gap: 8 } },
               h('span', null, f[0]), h('span', { style: { color: f[2] ? '#FF9E85' : C_TX, textAlign: 'right' } }, f[1]));
           }), [h('div', { key: 'lic', style: { fontSize: 8.5, color: C_TX2 } }, '© ECMWF (CC BY 4.0) · AWC/NOAA')]);
-      if (!conCorte) out.push(h('div', { key: 'fresco', 'data-enruta-fresco': '1', style: Object.assign({}, CAJA,
-          { left: MOV ? 8 : 12, bottom: cpx(abajoP, BAR + 8), padding: MOV ? '4px 8px' : '7px 10px', borderRadius: MOV ? 9 : 12,
-            width: MOV ? 'auto' : 222, maxWidth: MOV ? 'calc(100% - 66px)' : 222,
-            display: 'flex', flexDirection: 'column', gap: MOV ? 1 : 3, fontFamily: mono, fontSize: MOV ? 9 : 9.5, color: '#B8C7E3' }) },
+      /* móvil: un punto y la hora (verde = descargado, ámbar = sin red, gris = bajando o sin dato);
+         tocarlo abre el detalle de siempre */
+      var algunFallo = (!vd && rVtoErr) || (!rSig && rSigErr) || (rCap.sigwx && !data && err);
+      var colPunto = deCache ? '#F2C14E' : algunFallo ? '#FF9E85' : cuando ? '#2BE5A0' : C_TX2;
+      if (MOV && !conCorte) out.push(h('button', { key: 'fresco', 'data-enruta-fresco': '1', 'aria-expanded': rFrAb ? 'true' : 'false',
+          'aria-label': tt('Datos'), onClick: function () { abreSolo('fr'); },
+          style: Object.assign({}, CAJA, { left: 8, bottom: cpx(abajoP, BAR_T + 6), padding: rFrAb ? '7px 10px' : '0 10px', minHeight: 30, borderRadius: rFrAb ? 10 : 15,
+            maxWidth: 'calc(100% - 16px)', cursor: 'pointer', textAlign: 'left',
+            display: 'flex', flexDirection: rFrAb ? 'column' : 'row', alignItems: rFrAb ? 'stretch' : 'center', gap: rFrAb ? 3 : 6,
+            fontFamily: mono, fontSize: 9.5, color: '#B8C7E3' }) },
+        rFrAb ? detalle : [h('span', { key: 'd', style: { width: 8, height: 8, borderRadius: 4, background: colPunto, flex: '0 0 8px' } }),
+                           h('span', { key: 't', style: { fontWeight: 700, color: C_TX } }, cuando ? hhi(cuando) : '…')]));
+      var fresco = detalle;
+      if (!MOV && !conCorte) out.push(h('div', { key: 'fresco', 'data-enruta-fresco': '1', style: Object.assign({}, CAJA,
+          { left: 12, bottom: cpx(abajoP, BAR_T + 8), padding: '7px 10px', borderRadius: 12, width: 222, maxWidth: 222,
+            display: 'flex', flexDirection: 'column', gap: 3, fontFamily: mono, fontSize: 9.5, color: '#B8C7E3' }) },
         fresco));
 
       /* ── corte vertical del punto tocado ── */
@@ -3268,8 +3512,8 @@ window.pilotosParseRoute = parseRouteWithNames;
         var niveles = R_FLS.slice().reverse().filter(function (f) { return !MOV || Math.abs(f - rFl) <= 40 || f === R_CRZ; });
         out.push(h('div', { key: 'corte', role: 'dialog', 'aria-label': tt('Corte vertical'), 'data-enruta-corte': '1',
             style: Object.assign({}, CAJA,
-              MOV ? { left: 8, right: 8, bottom: cpx(abajoP, BAR + 4), zIndex: 6 }
-                  : { left: 12, bottom: cpx(abajoP, BAR + 6), width: 280, zIndex: 6 },
+              MOV ? { left: 8, right: 8, bottom: cpx(abajoP, BAR_T + 4), zIndex: 6 }
+                  : { left: 12, bottom: cpx(abajoP, BAR_T + 6), width: 280, zIndex: 6 },
               { padding: MOV ? '8px 10px' : '10px 12px', background: 'rgba(2,11,32,.95)', border: '1px solid ' + C_ACC,
                 display: 'flex', flexDirection: 'column', gap: MOV ? 2 : 4 }) },
           h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
@@ -3311,7 +3555,7 @@ window.pilotosParseRoute = parseRouteWithNames;
           var r = t.getBoundingClientRect(); if (!r.width) return null;
           return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
         };
-        var ladoSt = { fontFamily: mono, fontSize: MOV ? 9.5 : 10.5, color: C_TX2, flex: '0 0 auto', textAlign: 'center', lineHeight: 1.2 };
+        var ladoSt = { fontFamily: mono, fontSize: MOV ? 9.5 : 10.5, color: C_TX2, flex: '0 0 ' + (MOV ? 40 : 52) + 'px', textAlign: 'center', lineHeight: 1.2 };
         pista = h('div', { key: 'pista', style: { flex: '1 1 auto', display: 'flex', alignItems: 'center', gap: MOV ? 6 : 10, minWidth: 0 } },
           h('div', { style: ladoSt }, h('div', null, tt('SAL')), h('div', { style: { color: C_TX } }, hhz(rSpan.a))),
           h('div', { ref: trackRef, 'data-enruta-pista': '1', role: 'slider', tabIndex: 0, 'aria-label': tt('Momento del vuelo'),
@@ -3362,24 +3606,92 @@ window.pilotosParseRoute = parseRouteWithNames;
                        border: '1px solid ' + C_ACC, background: 'rgba(6,40,56,.95)', color: C_ACC } }, h('span', null, tt(hh.lbl)));
           }));
       }
+      /* ── el perfil vertical, con la MISMA geometría horizontal que la pista:
+         columna de rótulos a cada lado (el mismo ancho que SAL/LLE) y 16 px de
+         margen, para que un punto del perfil caiga encima de su punto de la
+         pista ── */
+      var perfilEl = null;
+      if (perfilOn) {
+        var PF = rPerfil, FLM = 450;
+        var Yp = function (fl) { return FLM - Math.max(0, Math.min(FLM, fl)); };
+        var colA = function (k) { return k === 'SIGMET' ? '#FF7A59' : colDe(k, false); };
+        var shapes = [];
+        [100, 200, 300, 400].forEach(function (fl) {
+          shapes.push(h('line', { key: 'g' + fl, x1: 0, x2: 1000, y1: Yp(fl), y2: Yp(fl), stroke: 'rgba(160,190,230,.14)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }));
+        });
+        PF.areas.forEach(function (a, ix) {
+          var c = colA(a.k);
+          shapes.push(h('rect', { key: 'a' + ix, 'data-perfil-capa': a.k, x: a.f0 * 1000, width: Math.max(4, (a.f1 - a.f0) * 1000),
+            y: Yp(a.top), height: Math.max(2, Yp(a.base) - Yp(a.top)), fill: c + (a.k === 'CB' ? '3a' : '26'),
+            stroke: c, strokeWidth: a.toca ? 1.6 : 1, strokeDasharray: a.k === 'TURB' || a.k === 'SIGMET' ? '5 4' : null, vectorEffect: 'non-scaling-stroke' }));
+        });
+        if (PF.trop.length > 1) shapes.push(h('polyline', { key: 'trop', 'data-perfil-capa': 'TROP', points: PF.trop.map(function (q) { return (q[0] * 1000).toFixed(1) + ',' + Yp(q[1]); }).join(' '),
+          fill: 'none', stroke: colDe('TROP', false), strokeWidth: 1.2, strokeDasharray: '6 5', vectorEffect: 'non-scaling-stroke' }));
+        shapes.push(h('polyline', { key: 'tray', 'data-perfil-tray': rFl, points: PF.tray.map(function (q) { return (q[0] * 1000).toFixed(1) + ',' + Yp(q[1]); }).join(' '),
+          fill: 'none', stroke: RUTA_C, strokeWidth: 2.6, strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' }));
+        shapes.push(h('line', { key: 'cur', x1: fr * 1000, x2: fr * 1000, y1: 0, y2: FLM, stroke: C_ACC, strokeWidth: 2, vectorEffect: 'non-scaling-stroke' }));
+        /* los rótulos en HTML, posicionados en %: dentro de un SVG estirado el texto se deformaría */
+        var rot = [], puestos = [];
+        PF.areas.forEach(function (a, ix) {
+          /* dos áreas que empiezan cerca: el segundo rótulo baja una línea (dentro
+             del área), si no se pisan y no se lee ninguno */
+          var fila = puestos.filter(function (f0) { return Math.abs(f0 - a.f0) < (MOV ? 0.38 : 0.2); }).length;
+          puestos.push(a.f0);
+          rot.push(h('div', { key: 'r' + ix, style: { position: 'absolute', left: (a.f0 * 100) + '%', top: (Yp(a.top) / FLM * 100) + '%', transform: 'translate(3px,' + (fila * 115 - 115) + '%)',
+            fontFamily: mono, fontSize: MOV ? 8.5 : 9.5, fontWeight: 700, color: colA(a.k), whiteSpace: 'nowrap', textShadow: '0 1px 2px rgba(0,0,0,.9)' } }, a.lbl));
+        });
+        PF.jets.forEach(function (j, ix) {
+          rot.push(h('div', { key: 'j' + ix, 'data-perfil-capa': 'JET', style: { position: 'absolute', left: (j.f * 100) + '%', top: (Yp(j.fl) / FLM * 100) + '%', transform: 'translate(-50%,-50%)',
+            padding: '1px 6px', borderRadius: 8, border: '1px solid ' + colDe('JET', false), background: 'rgba(2,20,12,.75)',
+            fontFamily: mono, fontSize: MOV ? 8.5 : 9.5, fontWeight: 700, color: colDe('JET', false), whiteSpace: 'nowrap' } }, 'JET ' + j.kt + ' kt'));
+        });
+        if (PF.trop.length > 1) { var tl = PF.trop[PF.trop.length - 1];
+          rot.push(h('div', { key: 'tt', style: { position: 'absolute', right: 2, top: (Yp(tl[1]) / FLM * 100) + '%', transform: 'translateY(-120%)',
+            fontFamily: mono, fontSize: MOV ? 8 : 9, color: colDe('TROP', false), textShadow: '0 1px 2px rgba(0,0,0,.9)' } }, 'TROP FL' + tl[1])); }
+        var ejeFL = [400, 300, 200, 100].map(function (fl) {
+          return h('div', { key: fl, style: { position: 'absolute', right: 4, top: (Yp(fl) / FLM * 100) + '%', transform: 'translateY(-50%)', fontFamily: mono, fontSize: MOV ? 8 : 9, color: C_TX2 } }, String(fl));
+        });
+        perfilEl = h('div', { key: 'perfil', 'data-enruta-perfil': '1', role: 'img',
+            'aria-label': tt('Perfil vertical') + ': FL' + rFl + (PF.areas.length ? ' · ' + PF.areas.map(function (a) { return a.lbl; }).join(' · ') : ''),
+            style: { display: 'flex', alignItems: 'stretch', height: PH - 8, marginTop: 6, gap: MOV ? 6 : 10 } },
+          h('div', { style: { position: 'relative', flex: ladoSt.flex } }, ejeFL),
+          h('div', { style: { position: 'relative', flex: '1 1 auto', margin: '0 16px', minWidth: 0, borderRadius: 6,
+                              /* casi opaco: con .35 los rótulos del mapa se transparentaban encima del perfil */
+              background: day ? 'rgba(14,21,36,.82)' : 'rgba(2,10,24,.86)', boxShadow: 'inset 0 0 0 1px rgba(120,190,255,.14)' } },
+            h('svg', { viewBox: '0 0 1000 ' + FLM, preserveAspectRatio: 'none', 'aria-hidden': 'true',
+                       style: { position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' } }, shapes),
+            rot),
+          h('div', { style: { flex: ladoSt.flex, fontFamily: mono, fontSize: MOV ? 8 : 9, color: C_TX2, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 2 } }, 'FL'));
+      }
       out.push(h('div', { key: 'horas', 'data-enruta-barra': '1', style: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4,
-          display: 'flex', alignItems: 'center', gap: 10, boxSizing: 'border-box',
-          height: cpx(abajoP, BAR), paddingBottom: abajoP, padding: MOV ? '0 10px' : '0 16px',
-          background: day ? 'linear-gradient(180deg, rgba(14,21,36,0), rgba(14,21,36,.62) 40%)' : 'linear-gradient(180deg, rgba(4,13,28,0), rgba(2,8,22,.94) 40%)' } },
-        pista));
+          display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
+          height: cpx(abajoP, BAR_T), paddingBottom: abajoP, padding: MOV ? '0 10px' : '0 16px',
+          background: day ? 'linear-gradient(180deg, rgba(14,21,36,0), rgba(14,21,36,.70) ' + (perfilOn ? 14 : 40) + '%)'
+                          : 'linear-gradient(180deg, rgba(4,13,28,0), rgba(2,8,22,.94) ' + (perfilOn ? 14 : 40) + '%)' } },
+        perfilEl,
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, height: BAR, flex: '0 0 ' + BAR + 'px' } }, pista),
+        /* el perfil se muestra y se esconde con una pestaña encima de la barra, como una hoja (móvil e iPad) */
+        rPerfil && rSpan ? h('button', { key: 'perfb', 'aria-label': tt(perfilOn ? 'Esconder el perfil vertical' : 'Mostrar el perfil vertical'), 'aria-pressed': perfilOn ? 'true' : 'false', 'data-enruta-perfilbtn': '1',
+            onClick: function () { setRPerf(!perfilOn); },
+            style: { position: 'absolute', right: MOV ? 10 : 16, top: -32, height: 32, minWidth: 44, padding: '0 12px', borderRadius: '10px 10px 0 0', cursor: 'pointer',
+                     display: 'flex', alignItems: 'center', gap: 6, fontFamily: mono, fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em',
+                     border: '1px solid ' + (perfilOn ? C_ACC : 'rgba(120,190,255,.25)'), borderBottom: 0,
+                     background: day ? 'rgba(14,21,36,.86)' : 'rgba(2,10,24,.94)', color: perfilOn ? C_ACC : C_TX } },
+            h('span', null, tt('PERFIL')), h('span', { 'aria-hidden': 'true' }, perfilOn ? '▾' : '▴')) : null));
 
       /* los avisos del viento van ABAJO, encima de la pista, y no en mitad de la
          carta: ahí tapaban la ruta y le quitaban el sitio a los rótulos */
-      var avisoPos = MOV ? { left: 8, right: 8, top: cpx(arriba, 84) } : { left: '50%', bottom: cpx(abajoP, BAR + 8), transform: 'translateX(-50%)' };
+      var avisoPos = MOV ? { left: '50%', top: cpx(arriba, 52), transform: 'translateX(-50%)' } : { left: '50%', bottom: cpx(abajoP, BAR_T + 8), transform: 'translateX(-50%)' };
       if (!rVto && !rVtoErr && rCap.viento) out.push(h('div', { key: 'ld', style: {
         position: 'absolute', left: avisoPos.left, right: avisoPos.right, top: avisoPos.top, bottom: avisoPos.bottom, transform: avisoPos.transform, textAlign: 'center', zIndex: 3, pointerEvents: 'none',
         fontFamily: mono, fontSize: 10, color: C_TX2, background: 'rgba(2,11,32,.8)', padding: '6px 10px', borderRadius: 8 } },
         tt('DESCARGANDO VIENTOS…')));
       if (rVtoErr && !rVto && rCap.viento) out.push(h('div', { key: 'err', role: 'alert', style: Object.assign({}, CAJA, {
         /* un aviso informa: no se come el toque sobre lo que hay debajo (el SIGWX) */
-        left: avisoPos.left, right: avisoPos.right, top: avisoPos.top, bottom: avisoPos.bottom, transform: avisoPos.transform, zIndex: 3, pointerEvents: 'none', padding: '8px 12px', maxWidth: MOV ? 'none' : 340,
+        left: avisoPos.left, right: avisoPos.right, top: avisoPos.top, bottom: avisoPos.bottom, transform: avisoPos.transform, zIndex: 3, pointerEvents: 'none', padding: MOV ? '5px 12px' : '8px 12px', maxWidth: MOV ? 'none' : 340, whiteSpace: MOV ? 'nowrap' : 'normal', borderRadius: MOV ? 15 : 12,
         fontSize: 12, lineHeight: 1.4, border: '1px solid #FF7A59', background: '#2a0f0a', color: '#FFD9CE' }) },
-        h('b', null, tt('No se ha podido bajar el viento del modelo.')), ' ', h('span', null, tt('No se enseña nada antes que enseñar algo viejo sin decirlo.'))));
+        MOV ? h('b', null, '⚠ ', h('span', null, tt('Viento no disponible')))
+            : [h('b', { key: 'b' }, tt('No se ha podido bajar el viento del modelo.')), ' ', h('span', { key: 's' }, tt('No se enseña nada antes que enseñar algo viejo sin decirlo.'))]));
       return out;
     }
 
