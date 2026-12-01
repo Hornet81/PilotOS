@@ -186,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1361">
+  <meta name="version" content="Estable.1362">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1361","builtAt":"2026-12-01T19:23:06Z","commit":"b4ad696f","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1362","builtAt":"2026-12-01T19:34:32Z","commit":"12c9df9e","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -19499,7 +19499,7 @@ var DH_STATS_META = {
   recurrent:   { lbl: 'Recurrent' },
   overall:     { lbl: 'Overall' }
 };
-var DH_STATS_DEFAULT = ['briefing','plazos','callsign','report','nextFlight','duty','flightHours','recurrent','overall','mercados'];
+var DH_STATS_DEFAULT = ['briefing','mercados','plazos','callsign','report','nextFlight','duty','flightHours','recurrent','overall'];
 
 // Devuelve [{key, visible}] normalizado: tolera formato antiguo y añade métricas nuevas al final
 function dhStatsGetLayout(){
@@ -19524,13 +19524,33 @@ function dhStatsGetLayout(){
       /* El callsign, detrás de Plazos (o del briefing): al final del slider no se
          vería, y es lo que hay que poder mirar de un vistazo cuando te llaman. */
       else if(key==='callsign'){ var ic = -1; out.forEach(function(x,i){ if(x.key==='plazos' || (ic < 0 && x.key==='briefing')) ic = i; }); out.splice(ic + 1, 0, { key: key, visible: true }); }
-      /* Mercados (js/mercados.js) nace OCULTA: no a todo el mundo le interesa ver
-         la bolsa cada vez que abre la app. Se enciende en «Personalizar paneles». */
-      else if(key==='mercados'){ out.push({ key: key, visible: false }); }
+      /* Mercados (js/mercados.js) entra VISIBLE y pegada al briefing de ARIA, para
+         que se vea que es nuevo (piloto, 1-dic-2026). Se apaga en «Personalizar paneles». */
+      else if(key==='mercados'){ var im = -1; out.forEach(function(x,i){ if(x.key==='briefing') im = i; }); out.splice(im + 1, 0, { key: key, visible: true }); }
       else { out.push({ key: key, visible: true }); }
       seen[key] = 1;
     }
   });
+  /* ESTRENO del Market Deck (1-dic-2026): hasta hoy nacía oculta, así que quien ya
+     tenía el panel guardado la tiene apagada y al final. UNA vez por aparato se pone
+     visible junto al briefing; si después la apaga, se respeta. La marca va sin
+     prefijo pilotos_ para que el logout no la borre. */
+  try {
+    /* Sin panel guardado sólo se recoloca (Plazos y Callsign se meten detrás del
+       briefing y la empujarían). Con panel guardado se hace UNA vez y se guarda; un
+       panel que baja de la nube también pasa por aquí, y uno que guarda el piloto
+       (dhStatsSaveLayout) apunta la marca, así que su decisión no se deshace. */
+    var _sinGuardar = !Array.isArray(saved);
+    if (_sinGuardar || !localStorage.getItem('merc_estreno_v1')) {
+      var om = -1; out.forEach(function(x,i){ if(x.key==='mercados') om = i; });
+      if (om >= 0) {
+        var it = out.splice(om, 1)[0]; it.visible = true;
+        var ob = -1; out.forEach(function(x,i){ if(x.key==='briefing') ob = i; });
+        out.splice(ob + 1, 0, it);
+        if (!_sinGuardar) { try { dhStatsSaveLayout(out); } catch(e){} }
+      }
+    }
+  } catch(e){}
   return out;
 }
 
@@ -19548,6 +19568,7 @@ function dhApplyStatsLayout(){ _dhApplyLayoutArr(dhStatsGetLayout()); }
 
 function dhStatsSaveLayout(layout){
   try {
+    localStorage.setItem('merc_estreno_v1', '1');
     localStorage.setItem(DH_STATS_KEY, JSON.stringify(layout));
     localStorage.setItem(DH_STATS_TS_KEY, String(Date.now()));
   } catch(e){}

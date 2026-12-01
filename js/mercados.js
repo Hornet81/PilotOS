@@ -95,6 +95,9 @@
     return ({ accion: L('ACCIÓN', 'STOCK'), etf: 'ETF', fondo: L('FONDO', 'FUND'), indice: L('ÍNDICE', 'INDEX'), cripto: L('CRIPTO', 'CRYPTO') })[t] || L('OTRO', 'OTHER');
   }
   function nombreDe(it, d) { return (it && it.alias) || (it && it.n) || (d && d.corto) || (it && it.s) || '—'; }
+  /* Para pestañas y etiqueta del Home: el nombre CORTO (shortName de la fuente), no el
+     largo. «iShares S&P 500 Classe de Índice em Cotas…» no cabe en ninguna pestaña. */
+  function cortoDe(it, d) { return (it && it.alias) || (d && d.corto) || (it && it.n) || (it && it.s) || '—'; }
 
   /* ── red: dos orígenes ── */
   function origenes() {
@@ -166,7 +169,7 @@
     var e = estado(), it = homeDe(e), d = datos(it.s);
     var lbl = c.querySelector('.dh-stat-lbl'), val = c.querySelector('.dh-stat-val'), sub = c.querySelector('.dh-stat-sub');
     if (!lbl || !val || !sub) return;
-    lbl.innerHTML = '<span class="mc-lbl-n">' + esc(nombreDe(it, d)) + '</span>' +
+    lbl.innerHTML = '<span class="mc-lbl-n">' + esc(cortoDe(it, d)) + '</span>' +
       (d && d.cambio != null ? '<span class="mc-cb ' + (d.cambio >= 0 ? 'up' : 'dn') + '">' + flecha(d.cambio) + ' ' + num(Math.abs(d.cambio * 100), 1) + '%</span>' : '');
     val.textContent = d ? precioTxt(d, d.precio) : '—';
     var cc = cache()[it.s];
@@ -225,7 +228,7 @@
       var d = datos(x.s), on = !V.cmp && x.s === V.act;
       return '<button type="button" role="tab" class="mc-tab' + (on ? ' on' : '') + '" data-a="tab" data-s="' + esc(x.s) + '" aria-selected="' + on + '">' +
         '<span class="mc-tab-k" style="color:' + COL[x.col != null ? x.col : i % 6] + '">' + esc(tipoTxt(x.t || (d && d.tipo))) + '</span>' +
-        '<span class="mc-tab-n">' + esc(nombreDe(x, d)) + '</span>' +
+        '<span class="mc-tab-n">' + esc(cortoDe(x, d)) + '</span>' +
         '<span class="mc-tab-c ' + (d && d.cambio != null ? (d.cambio >= 0 ? 'up' : 'dn') : '') + '">' + (d && d.cambio != null ? flecha(d.cambio) + ' ' + pct(d.cambio) : (cache()[x.s] && cache()[x.s].nf ? L('no encontrado', 'not found') : '—')) + '</span></button>';
     }).join('');
     if (e.lista.length >= 2) tabs += '<button type="button" role="tab" class="mc-tab mc-tab-cmp' + (V.cmp ? ' on' : '') + '" data-a="cmp" aria-selected="' + V.cmp + '"><span class="mc-tab-k">' + L('TODOS', 'ALL') + '</span><span class="mc-tab-n">' + L('Comparar', 'Compare') + '</span><span class="mc-tab-c">%</span></button>';
