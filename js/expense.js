@@ -1495,12 +1495,18 @@ function urgDiaV2(k, d){
   if (left < 0) return [exT('caducada','expired'), 'bad'];
   return left <= 16 ? [exT('caduca en ','expires in ') + left + ' d', 'urg'] : [left + exT(' días',' days'), 'tra'];
 }
-function tarjetaDiaV2(k, d){
+/* Cada tarjeta de servicio lleva SU color (1-dic-2026, pedido del piloto: «que
+   entre días los módulos se diferencien más»). Rotan por posición en la lista,
+   así dos tarjetas seguidas nunca comparten color. Tonos elegidos para no
+   confundirse con los de los tipos de nota (POS ámbar, HTL lila, INC coral). */
+var COL_DIA = ['#22D3EE', '#34D399', '#60A5FA', '#E879F9'];
+function tarjetaDiaV2(k, d, i){
   var p = String(d.fecha).split('-'), u = urgDiaV2(k, d);
+  var dcol = COL_DIA[(i || 0) % COL_DIA.length];
   var ruta = rutaCorta(d.fecha).replace(/·/g, ' ✈ ');
   var mixto = k !== 'falta';
   var solaMan = d.notas.length === 1 && d.notas[0].manual;   // la fila no se desliza sola: lo hace la tarjeta
-  var html = '<article class="ex2-sd' + (u ? ' u-' + u[1] : '') + '">' +
+  var html = '<article class="ex2-sd' + (u ? ' u-' + u[1] : '') + '" style="--dcol:' + dcol + '">' +
     '<div class="sdh"><span class="fe"><b>' + (Number(p[2]) || '') + '</b><i>' + (p[1] ? MES[Number(p[1]) - 1].toUpperCase() : '') + '</i></span>' +
       '<span class="sdr"><span class="ru">' + esc(ruta || exT('Sin vuelo en el roster','No flight in the roster')) + '</span>' +
       '<span class="su">' + d.notas.length + ' ' + (d.notas.length === 1 ? exT('nota','note') : exT('notas','notes')) + ' · ' + eur(sumaDe(d.notas, pesoV2)) + '</span></span>' +
@@ -1565,12 +1571,12 @@ function listaV2(todasN){
         '<span class="t">' + x.t + ' · ' + tot.length + (x.k === 'falta' && dias.length ? exT(' EN ',' IN ') + porDiaV2(tot).length + exT(' SERVICIOS',' DUTIES') : '') + '</span>' +
         '<span class="v">' + eur(sumaDe(tot, pesoV2)) + (x.plegable && !EX.filtro ? ' <span class="cv' + (abierto ? ' on' : '') + '" aria-hidden="true">⌄</span>' : '') + '</span>' +
       (x.plegable && !EX.filtro ? '</button>' : '</div>') +
-      (abierto ? dias.map(function(d){ return tarjetaDiaV2(x.k, d); }).join('') : '') +
+      (abierto ? dias.map(function(d, i){ return tarjetaDiaV2(x.k, d, i); }).join('') : '') +
       (x.cad && x.cad.length
         ? '<button type="button" class="ex2-cad" onclick="exCadToggle()" aria-expanded="' + EX.cadAbierto + '"><span>' +
             x.cad.length + ' ' + (x.cad.length === 1 ? exT('caducada','expired') : exT('caducadas','expired')) + ' · ' + eur(sumaDe(x.cad, pesoV2)) +
           '</span><span class="cv' + (EX.cadAbierto ? ' on' : '') + '" aria-hidden="true">⌄</span></button>' +
-          (EX.cadAbierto ? porDiaV2(x.cad).map(function(d){ return tarjetaDiaV2(x.k, d); }).join('') : '')
+          (EX.cadAbierto ? porDiaV2(x.cad).map(function(d, i){ return tarjetaDiaV2(x.k, d, i); }).join('') : '')
         : '') +
     '</section>';
   }).join('');

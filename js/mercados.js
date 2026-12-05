@@ -14,8 +14,14 @@
    · BUSCADOR (nombre, ticker o ISIN) con filtros por tipo, y AJUSTES de cada
      valor: bug, si sale en el Home, nombre propio, color y periodo.
 
-   PRIVACIDAD: sólo se guarda QUÉ valores sigue el piloto, nunca cuánto tiene, y
-   se guarda en ESTE móvil (pilotos_mercados_v1). El servidor no sabe nada de él.
+   PRIVACIDAD: sólo se guarda QUÉ valores sigue el piloto, nunca cuánto tiene.
+   La lista vive en el aparato (pilotos_mercados_v1) y VIAJA con la cuenta
+   (/api/mercados/lista, 1-dic-2026): lo que se añade en el móvil sale en el
+   iPad. Gana la copia más nueva ENTERA por `at`, que pone el aparato al tocar
+   algo; una lista sin tocar (la de fábrica, sin `at`) nunca pisa a la de la
+   nube. Se trae al arrancar, al abrir el Deck y al volver del segundo plano (30 s
+   de mínimo); se sube 800 ms después de cada cambio. Sin red, lo pendiente se
+   sube en la siguiente sincronización (la local es más nueva).
 
    Precios: /api/mercados/* (mercados-routes.js, Yahoo Finance). Se pide primero
    al servidor que sirve la página y luego al configurado (dos orígenes: una
@@ -62,12 +68,16 @@
 
   function estado() {
     var e = lee(K, null);
+    if (deOtro(e)) e = null;
     if (!e || !Array.isArray(e.lista) || !e.lista.length) e = JSON.parse(JSON.stringify(DEF));
     e.lista = e.lista.filter(function (x) { return x && typeof x.s === 'string'; }).slice(0, MAX);
     if (!e.lista.length) e = JSON.parse(JSON.stringify(DEF));
     return e;
   }
-  function guardaEstado(e) { e.at = Date.now(); guarda(K, e); }
+  function uid() { try { return String(localStorage.getItem('pilotOS_last_uid') || ''); } catch (e) { return ''; } }
+  /* Lo guardado por OTRA cuenta en este aparato no es de este piloto. */
+  function deOtro(e) { var u = uid(); return !!(e && e.uid && u && e.uid !== u); }
+  function guardaEstado(e) { e.at = Date.now(); e.uid = uid(); guarda(K, e); sube(); }
   function itemDe(e, s) { for (var i = 0; i < e.lista.length; i++) if (e.lista[i].s === s) return e.lista[i]; return null; }
   function homeDe(e) { return itemDe(e, e.home) || e.lista[0]; }
   function cache() { return lee(KC, {}); }
@@ -121,6 +131,61 @@
       }, function () { clearTimeout(t); return prueba(); });
     }
     return prueba();
+  }
+
+  /* ── la lista, en la nube ── */
+  function token() {
+    try { if (typeof root.ldAuthHeaders === 'function') { var a = root.ldAuthHeaders(); if (a) return a; } } catch (e) {}
+    try { var t = localStorage.getItem('cafi_auth_token'); return t && t !== 'demo-bypass-token' ? t.replace(/^"|"$/g, '') : null; } catch (e) { return null; }
+  }
+  /* Un 404 o un fallo de red pasa al siguiente origen; otra respuesta es LA respuesta. */
+  function nube(body) {
+    var os = origenes(), i = 0, tk = token();
+    var h = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk };
+    function prueba(ult) {
+      if (i >= os.length) return Promise.reject(ult || new Error('sin_red'));
+      return fetch(os[i++] + '/api/mercados/lista', { method: body ? 'POST' : 'GET', headers: h, cache: 'no-store',
+          body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) {
+          if (r.status === 404) return prueba(new Error('404'));
+          return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || r.status); return j; });
+        }, function (e) { return prueba(e); });
+    }
+    return prueba();
+  }
+  function paraNube(e) { return { lista: e.lista, home: e.home, at: +e.at || Date.now() }; }
+  var _subeT = null;
+  function sube() {
+    clearTimeout(_subeT);
+    _subeT = setTimeout(function () {
+      var e = lee(K, null); if (!e || !e.at || deOtro(e) || !token()) return;
+      nube(paraNube(e)).catch(function (er) { console.warn('[mercados] no se ha podido subir la lista', er && er.message); });
+    }, 800);
+  }
+  function validaNube(n) { return !!(n && Array.isArray(n.lista) && n.lista.length && n.lista.every(function (x) { return x && typeof x.s === 'string'; })); }
+  var _sincAt = 0, _sincP = null;
+  function sincroniza(forzar) {
+    if (!token()) return Promise.resolve(false);
+    if (_sincP) return _sincP;
+    if (!forzar && Date.now() - _sincAt < 30000) return Promise.resolve(false);
+    _sincAt = Date.now();
+    _sincP = nube(null).then(function (j) {
+      var n = j && j.lista, loc = lee(K, null); if (deOtro(loc)) loc = null;
+      var tl = loc ? (+loc.at || 0) : 0, tn = validaNube(n) ? (+n.at || 0) : -1;
+      if (tn > tl) {
+        var antes = JSON.stringify(estado().lista) + estado().home;
+        guarda(K, { lista: n.lista.slice(0, MAX), home: n.home, at: tn, uid: uid() });
+        var e = estado();
+        if (JSON.stringify(e.lista) + e.home === antes) return false;
+        if (V.act && !itemDe(e, V.act)) V.act = homeDe(e).s;
+        pintaChip(); if (abierto()) repinta();
+        actualiza(true);
+        return true;
+      }
+      if (loc && loc.at && tl > tn) sube();
+      return false;
+    }, function () { return false; }).then(function (r) { _sincP = null; return r; });
+    return _sincP;
   }
 
   var _ult = 0, _pidiendo = null, _error = false;
@@ -198,6 +263,7 @@
     ov.addEventListener('click', clic);
     ov.addEventListener('input', entrada);
     ov.addEventListener('change', cambio);
+    sincroniza(false);
     repinta();
     actualiza(true);
   }
@@ -561,6 +627,8 @@
   try { if (root.NAV_CAPAS) root.NAV_CAPAS.push({ id: 'merc-ov', cerrar: function () { if (V.vista !== 'deck') { V.vista = 'deck'; repinta(); } else cierra(); } }); } catch (e) {}
   function inicio() {
     engancha(); setTimeout(tic, 1500);
+    setTimeout(function () { sincroniza(true); }, 2500);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sincroniza(false); });
     setInterval(tic, 60000);
     document.addEventListener('visibilitychange', tic);
     // Al volver al Home o al encender la etiqueta en «Personalizar paneles».
@@ -572,5 +640,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicio); else inicio();
 
-  root.pilotosMercados = { abre: abre, cierra: cierra, actualiza: actualiza, estado: estado, pintaChip: pintaChip, _V: V };
+  root.pilotosMercados = { abre: abre, cierra: cierra, actualiza: actualiza, estado: estado, pintaChip: pintaChip, sincroniza: sincroniza, _V: V };
 })(typeof window !== 'undefined' ? window : this);
