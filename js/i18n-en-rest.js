@@ -1939,6 +1939,7 @@
     "Añadir captura, foto o PDF": "Add a screenshot, photo or PDF",
     "Añadir captura del pago o factura": "Add a screenshot of the payment or invoice",
     "Añadir boceto o captura": "Add a sketch or screenshot",
+    "Cuéntanos qué ha pasado (al menos 12 caracteres) para poder enviarlo.": "Tell us what happened (at least 12 characters) so we can send it.",
     "Cuéntanos qué intentabas hacer y qué ha pasado. Si puedes, adjunta una captura de la pantalla.": "Tell us what you were trying to do and what happened. If you can, attach a screenshot.",
     "¿Qué quieres saber?": "What would you like to know?",
     "Cuéntanos qué pasa con tu suscripción o el pago (prueba gratuita, cobro, factura, cancelación…).": "Tell us what's going on with your subscription or payment (free trial, charge, invoice, cancellation…).",

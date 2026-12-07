@@ -186,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1369">
+  <meta name="version" content="Estable.1372">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1369","builtAt":"2026-12-05T17:02:00Z","commit":"baf4174","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1372","builtAt":"2026-12-07T04:58:41Z","commit":"0fcafa0","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -73630,6 +73630,14 @@ document.addEventListener('DOMContentLoaded', function(){
       '#br-sheet label{display:block;font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#64748B;margin:0 0 7px}',
       '#br-sheet textarea,#br-sheet select{width:100%;background:rgba(10,22,40,.75);color:#E2F4FF;border:1px solid rgba(30,58,95,.55);border-radius:12px;padding:12px 13px;font-family:inherit;font-size:14.5px;line-height:1.55;outline:none}',
       '#br-sheet textarea{min-height:112px;resize:vertical}',
+      /* El texto de muestra en GRIS: sin esta regla heredaba el #E2F4FF del campo y
+         parecía escrito a mano. opacity:1 porque Firefox/iOS le bajan la opacidad. */
+      '#br-sheet textarea::placeholder{color:#64748B;opacity:1}',
+      /* Flecha PROPIA del desplegable: la nativa de iOS sale oscura sobre el fondo
+         oscuro de la hoja y no se ve. La hoja es oscura en los DOS modos (día y
+         noche), así que el gris claro de la flecha vale para los dos. */
+      '#br-sheet select{-webkit-appearance:none;appearance:none;cursor:pointer;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2714%27 height=%2714%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%2394A3B8%27 stroke-width=%272.5%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:14px 14px}',
+      '#br-sheet select option,#br-sheet select optgroup{background:#0D1626;color:#E2F4FF}',
       '#br-sheet textarea:focus,#br-sheet select:focus{border-color:#22D3EE;box-shadow:0 0 0 3px rgba(34,211,238,.11)}',
       '#br-sheet .br-counter{text-align:right;font-family:"Space Mono",ui-monospace,monospace;font-size:10.5px;color:#64748B;margin-top:5px}',
       '#br-sheet .br-field{margin-bottom:15px}',
@@ -73658,6 +73666,11 @@ document.addEventListener('DOMContentLoaded', function(){
       '#br-sheet .br-row .br-ok{color:#34D399}#br-sheet .br-row .br-wn{color:#F87171}',
       '#br-sheet .br-send{width:100%;padding:14px;border:none;border-radius:13px;cursor:pointer;background:linear-gradient(135deg,#22D3EE,#0891B2);color:#03212C;font-family:inherit;font-weight:700;font-size:14.5px}',
       '#br-sheet .br-send:disabled{opacity:.42;cursor:not-allowed}',
+      /* El botón de enviar ya NO nace apagado: apagado sin decir por qué parecía roto
+         («no es clicable»). Se pulsa siempre; si falta texto, lo DICE aquí debajo. */
+      '#br-sheet .br-falta{display:none;margin-top:7px;font-size:12px;line-height:1.45;color:#FCA5A5;font-weight:500}',
+      '#br-sheet .br-falta.br-show{display:block}',
+      '#br-sheet textarea.br-pide{border-color:#F59E0B;box-shadow:0 0 0 3px rgba(245,158,11,.18)}',
       '#br-sheet .br-foot{text-align:center;font-size:11px;color:#64748B;margin:11px 0 0;line-height:1.5}',
       '#br-sheet .br-done{display:none;padding:32px 8px 20px;text-align:center}',
       '#br-sheet .br-done.br-show{display:block;animation:brRise .3s cubic-bezier(.22,1,.36,1)}',
@@ -73789,7 +73802,7 @@ document.addEventListener('DOMContentLoaded', function(){
             + '<optgroup label="Otros"><option value="home">Home / Próximo servicio</option><option value="account">Cuenta / Plan / Login</option><option value="other">Otra pantalla</option></optgroup>'
           + '</select></div>'
         + '<div class="br-field"><label for="br-desc" id="br-desc-label">Qué ha pasado</label>'
-          + '<textarea id="br-desc" maxlength="1500"></textarea><div class="br-counter"><span id="br-count">0</span>/1500</div></div>'
+          + '<textarea id="br-desc" maxlength="1500"></textarea><div class="br-falta" id="br-falta">Cuéntanos qué ha pasado (al menos 12 caracteres) para poder enviarlo.</div><div class="br-counter"><span id="br-count">0</span>/1500</div></div>'
         + '<div class="br-field"><label>Archivos <span style="text-transform:none;letter-spacing:0;color:#43536B;font-weight:400">— opcional</span></label>'
           + '<div class="br-drop" id="br-drop" tabindex="0" role="button"><span class="br-ico">📎</span><div class="br-t" id="br-drop-text">Añadir captura, roster o PDF</div><div class="br-s">PNG · JPG · PDF · máx 6 archivos · 25 MB en total</div></div>'
           + '<input type="file" id="br-file" multiple accept="image/*,.pdf,.txt,.json,.csv" hidden>'
@@ -73799,7 +73812,7 @@ document.addEventListener('DOMContentLoaded', function(){
            del día— viaja SÓLO con esta casilla marcada, y lo dice. Versión,
            aparato, idioma y errores de JS van siempre: no son datos personales. */
         + '<label class="br-consent" id="br-consent" hidden><input type="checkbox" id="br-consent-cb" checked><span>Adjuntar datos técnicos para ayudarnos a encontrar el fallo <em>(pantalla, versión y tu roster de estos días)</em></span></label>'
-        + '<button class="br-send" id="br-send" disabled>Enviar reporte</button>'
+        + '<button class="br-send" id="br-send">Enviar reporte</button>'
         + '<p class="br-foot" id="br-foot">Se envía con tu cuenta. No hace falta que copies nada.</p>'
       + '</div>'
       + '<div class="br-done" id="br-doneview"><div class="br-mark">✓</div><h3 id="br-done-title">Reporte enviado</h3><p id="br-done-msg">Queda registrado con la versión y el estado de tu sesión.</p><p id="br-done-sub">Si necesito reproducirlo, te escribo al grupo.</p><div class="br-ref" id="br-ref"></div></div>'
@@ -74120,7 +74133,7 @@ document.addEventListener('DOMContentLoaded', function(){
       $('br-consent').hidden = !(MODO==='contacto' && TYPE==='bug');
     }
     // Descripción
-    $('br-desc').oninput=function(){ $('br-count').textContent=$('br-desc').value.length; $('br-send').disabled=$('br-desc').value.trim().length<12; };
+    $('br-desc').oninput=function(){ $('br-count').textContent=$('br-desc').value.length; if($('br-desc').value.trim().length>=12){ $('br-desc').classList.remove('br-pide'); $('br-falta').classList.remove('br-show'); } };
     // Ficheros
     var drop=$('br-drop');
     drop.onclick=function(){ $('br-file').click(); };
@@ -74170,7 +74183,7 @@ document.addEventListener('DOMContentLoaded', function(){
          mismo que pregunta `ariaOwnsChrome()`. */
       try { if(document.getElementById('aria-inline-root')) $('br-screen').value='aria'; } catch(e){}
       aplicaTipo();
-      renderTech(); ov.classList.add('br-open'); $('br-form').style.display='block'; $('br-doneview').classList.remove('br-show');
+      renderTech(); $('br-desc').classList.remove('br-pide'); $('br-falta').classList.remove('br-show'); ov.classList.add('br-open'); $('br-form').style.display='block'; $('br-doneview').classList.remove('br-show');
       setTimeout(function(){ try{$('br-desc').focus();}catch(e){} },120);
     }
     function close(){ ov.classList.remove('br-open'); }
@@ -74181,6 +74194,11 @@ document.addEventListener('DOMContentLoaded', function(){
     var toB64=function(f){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result).split(',')[1]); }; r.onerror=function(){ rej(new Error('read')); }; r.readAsDataURL(f); }); };
 
     $('br-send').onclick=function(){
+      if($('br-desc').value.trim().length<12){
+        $('br-desc').classList.add('br-pide'); $('br-falta').classList.add('br-show');
+        try{ $('br-desc').focus(); }catch(e){}
+        return;
+      }
       var btn=$('br-send'); btn.disabled=true; btn.textContent='Enviando…';
       Promise.all(files.map(function(f){ return toB64(f).then(function(c){ return { filename:f.name, contentType:f.type||'application/octet-stream', size:f.size, content:c }; }); }))
       .then(function(attachments){
