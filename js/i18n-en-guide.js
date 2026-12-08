@@ -5,6 +5,21 @@
 (function(){
   if (typeof window.pilotosI18nAdd !== 'function') return;
   window.pilotosI18nAdd('en', {
+    "Abrir →": "Open →",
+    "Cerrar la guía": "Close the guide",
+    "Volver a la app": "Back to the app",
+    "Documentos": "Documents",
+    "YA DISPONIBLE · CON VÍDEOS": "AVAILABLE NOW · WITH VIDEOS",
+    "Cuatro vídeos cortos te enseñan a leerla: tócalos aquí o en la pestaña Vídeos.": "Four short videos show you how to read it: tap them here or in the Videos tab.",
+    "Tu vigilia prevista en cada jornada, calculada con un modelo científico de fatiga.": "Your predicted alertness for each duty, worked out with a scientific fatigue model.",
+    "Ver qué jornadas te dejarán más cansado, por qué, y qué hacer: siesta, café o descanso controlado.": "See which duties will leave you most tired, why, and what to do: a nap, coffee or controlled rest.",
+    "Se calcula solo de tu roster. Responde una vez a tus datos de sueño y mira Hoy, Plan, Reloj y Semana.": "It's worked out from your roster alone. Answer your sleep questions once and check Today, Plan, Clock and Week.",
+    "Tu progresión de nivel según el IV Convenio.": "Your level progression under the IV Agreement.",
+    "Saber cuándo te toca el siguiente nivel, por tiempo o por horas factorizadas, y tus próximos hitos.": "Know when your next level is due, by time or by factored hours, and your upcoming milestones.",
+    "Pon tu fecha de contrato en Mi perfil. El nivel sale de tu nómina y las horas de tu logbook.": "Enter your contract date in My profile. Your level comes from your payslip and the hours from your logbook.",
+    "El mismo instructor que te cita el FCOM también conoce la app: cómo se usa cada sección, dónde está cada ajuste y qué significa cada número. Toca una pregunta y te la contesta.": "The same instructor who quotes the FCOM to you also knows the app: how each section works, where each setting is and what each number means. Tap a question and it will answer.",
+    "¿Cómo leo la Auditoría de mi nómina?": "How do I read my payslip Audit?",
+    "¿Cómo paso mi roster al calendario del móvil?": "How do I put my roster in my phone's calendar?",
     ", en la pestaña ARIA.": ", in the ARIA tab.",
     ", no a la elevación. Súmala a la altitud publicada y vuela la altitud corregida. Con frío la senda real es más pronunciada: aumenta el ángulo al valor corregido. Notifica a ATC si vuelas altitudes corregidas en espacio controlado.": ", not to the elevation. Add it to the published altitude and fly the corrected altitude. In cold temperatures the true glide path is steeper: increase the angle to the corrected value. Advise ATC if you fly corrected altitudes in controlled airspace.",
     "; por encima salta el aviso de exceso de presurización.": "; above that, the excess pressure warning triggers.",

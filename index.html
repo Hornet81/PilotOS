@@ -186,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1372">
+  <meta name="version" content="Estable.1374">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1372","builtAt":"2026-12-07T04:58:41Z","commit":"0fcafa0","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1374","builtAt":"2026-12-08T20:57:00Z","commit":"dcc40864","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -18432,6 +18432,12 @@ html.day #ec-sync-overlay [style*="background:rgba(8,145,178,.15)"]{
     if(d.type==='pilotos-guide-nav' && d.nav && typeof goTo==='function'){
       goTo(d.nav);
       if(d.skytab){ var _n=0; (function _pt(){ if(window.__skySetTab){ try{window.__skySetTab(d.skytab);}catch(e){} return;} if(_n++<50) setTimeout(_pt,60); })(); }
+    } else if(d.type==='pilotos-guide-ask' && d.q && typeof goTo==='function'){
+      /* Una pregunta de ejemplo de la guía: se le hace a CAFI tal cual. */
+      var _q=String(d.q).slice(0,200); goTo('cafi');
+      var _k=0; (function _pq(){ var inp=document.getElementById('user-input');
+        if(inp && typeof cafiSendMessage==='function'){ inp.value=_q; try{ cafiSendMessage(); }catch(e){} return; }
+        if(_k++<40) setTimeout(_pq,100); })();
     } else if(d.type==='pilotos-guide-close' && typeof goTo==='function'){
       goTo('home');
     } else if(d.type==='pilotos-guide-nunca'){
@@ -56643,6 +56649,10 @@ function _ecShowState(id){
   // La contraseña vuelve a ocultarse siempre que se muestra el formulario: que no se
   // quede a la vista de un intento anterior sin que el piloto se dé cuenta.
   if(id === 'ec-state-creds') ecTogglePass(false);
+  /* El selector del mes se pinta SIEMPRE que sale el formulario: había caminos
+     (sesión caducada en el ↻, «Importar desde eCrews», un fallo) que lo abrían sin
+     pasar por ldECrewsSyncOpen y el mes salía en blanco (8-dic-2026). */
+  if(id === 'ec-state-creds'){ try { if(!_ecSoloMes && !_ecTodoAnio) _ecMesInicia(); else _ecMesPinta(); } catch(e){} }
 }
 /* ── DESCARGANDO: progreso VIVO (26-oct-2026) ───────────────────────────────
    Del «aprobado» a la lista de meses van ~80 s (medido: 83 s en un login real) y
@@ -57156,10 +57166,17 @@ function ecPintaHuso(sub, payload){
        separa. */
     if (eb && offB && !ecHusoContradice(payload)) {
       var hUtc = _ecMasMin(eb.hora, offB);    // si llegó en UTC, ésta es la hora de salida
+      /* Cada opción dice QUÉ ES (eCrews en hora local o en GMT/Zulú) además de la
+         hora de salida que resultaría, y su hora en zulú: las dos decían «hora local
+         de BCN» y el piloto no sabía qué estaba eligiendo (8-dic-2026). */
       var bt = function(v, hora){
+        var z = v === 'utc' ? eb.hora : _ecMasMin(eb.hora, -offB);
+        var tit = v === 'utc'
+          ? '<span data-i18n-en="eCrews in GMT/Zulu">eCrews en GMT/Zulú</span>'
+          : '<span data-i18n-en="eCrews in local time">eCrews en hora local</span>';
         return '<button type="button" class="ec-huso-opt" onclick="ecSetTimesIn(\''+v+'\')">'
           + '<span class="ec-huso-ot" translate="no">' + hora + '</span>'
-          + '<span class="ec-huso-os"><span data-i18n-en="local time in">hora local de</span> <span translate="no">' + eb.dep + '</span></span>'
+          + '<span class="ec-huso-os"><b style="font-weight:700">' + tit + '</b> · <span translate="no">' + z + 'Z</span></span>'
           + '</button>';
       };
       /* El orden de las dos se fija por la hora, no por el modo: así no se insinúa cuál es. */
@@ -57167,7 +57184,7 @@ function ecPintaHuso(sub, payload){
       sub.innerHTML = '✅ Roster capturado.'
         + '<div class="ec-huso">'
         +   '<div class="ec-huso-h" id="ec-huso-q"><span class="ec-paso" data-i18n-en="STEP 1">PASO 1</span>'
-        +     '<span data-i18n-en="What time does this flight depart?">¿A qué hora sale este vuelo?</span></div>'
+        +     '<span data-i18n-en="What time does this flight depart (local time in '+eb.dep+')?">¿A qué hora sale este vuelo (hora local de '+eb.dep+')?</span></div>'
         +   '<div class="ec-huso-ej">'
         +     '<div class="ec-huso-ejf" translate="no">' + eb.fn + ' · ' + eb.dep + '→' + eb.arr + ' · ' + eb.d.slice(8,10) + '/' + eb.d.slice(5,7) + '</div>'
         +   '</div>'
