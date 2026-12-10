@@ -1007,7 +1007,7 @@
         ? '<div class="pp-firma-acc"><button class="pp-btn-sm" onclick="event.stopPropagation();ppFirmaAbrir()">Rehacer</button>' +
           '<button class="pp-btn-sm danger" onclick="event.stopPropagation();PilotProfile.quitarFirma().then(ppRenderScreen)">Quitar</button></div>'
         : '') +
-      '<div class="pp-note">La licencia y la firma se quedan <b>solo en este dispositivo</b>: no se suben a la nube.</div></div>';
+      '<div class="pp-note">La firma se queda <b>solo en este dispositivo</b>. El número de licencia y la autoridad se guardan en tu cuenta, para tenerlos en tus otros aparatos.</div></div>';
 
     h += '<div class="pp-sh">Trabajo</div><div class="pp-card">' +
       _fila('🏢', 'Compañía', 'Para dietas y pernoctas', 'compania', 'Vueling', '110px') +

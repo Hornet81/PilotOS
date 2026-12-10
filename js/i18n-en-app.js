@@ -6,6 +6,11 @@
   if (typeof window.pilotosI18nAdd !== 'function') return;
   window.pilotosI18nAdd('en', {
     ": no se suben a la nube.": ": they're never uploaded to the cloud.",
+    "La firma se queda": "Your signature stays",
+    ". El número de licencia y la autoridad se guardan en tu cuenta, para tenerlos en tus otros aparatos.": ". Your licence number and issuing authority are saved to your account, so you have them on your other devices.",
+    "Al crear la cuenta aceptas las": "By creating an account you accept the",
+    "Condiciones de uso": "Terms of use",
+    "Política de privacidad": "Privacy policy",
     ". Sin ello se cuenta como formación de alumno — {0} € en vez de {1} (TRI) o {2} (TRE).": ". Without it, it counts as trainee training — {0} € instead of {1} (TRI) or {2} (TRE).",
     "· se sincroniza con tus otros dispositivos.": "· it syncs with your other devices.",
     ">Automático": ">Automatic",
