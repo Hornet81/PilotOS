@@ -646,7 +646,12 @@
     /* El que ganaba se queda con su id y las referencias no se tocan: siguen
        apuntando a él. Sólo los que perdían se renombran, y así ningún orden
        puede volver a ponerlos delante. */
-    [].slice.call(g.querySelectorAll('svg[id], svg [id]')).forEach(function (el) {
+    /* En TODO el documento, no sólo en la rejilla: la tarjeta del Simulador vive
+       en Herramientas y se puede traer al Home. Con su `SVGID_1_` sin renombrar,
+       ponerla delante del Tiempo cambiaba los colores de cuatro logos (bug test
+       pre-lanzamiento, 10-dic-2026). Un perdedor no lo alcanzaba ni getElementById,
+       así que renombrarlo no rompe a nadie. */
+    [].slice.call(document.querySelectorAll('svg[id], svg [id]')).forEach(function (el) {
       if (primero[el.id] !== el) el.id = 'dhid' + (++n) + '-' + el.id;
     });
   }

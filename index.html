@@ -186,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1375">
+  <meta name="version" content="Estable.1376">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1375","builtAt":"2026-12-10T15:56:47Z","commit":"f2664dc3","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1376","builtAt":"2026-12-13T15:53:52Z","commit":"46c25424","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -38261,6 +38261,8 @@ function _openMeteoToTaf(icao, d) {
 }
 
 async function fetchLiveMetar(icao) {
+  // Sin aeropuerto todavía ("--", vacío): no se pide nada.
+  if (!/^[A-Za-z0-9]{3,4}$/.test(String(icao || ''))) return null;
   // Try backend proxy first
   try {
     var ctrl = new AbortController(); var t = setTimeout(function(){ctrl.abort();},5000);
@@ -38287,6 +38289,8 @@ try { window.fetchLiveNotams = fetchLiveNotams; } catch(e){}
 try { window._WX_NAMES = _WX_NAMES; } catch(e){}
 
 async function fetchLiveTaf(icao) {
+  // Sin aeropuerto todavía ("--", vacío): no se pide nada. Antes salía un GET a /api/wx/taf/-- en cada carga.
+  if (!/^[A-Za-z0-9]{3,4}$/.test(String(icao || ''))) return '';
   // Try backend proxy first
   try {
     var ctrl = new AbortController(); var t = setTimeout(function(){ctrl.abort();},5000);
@@ -62581,7 +62585,7 @@ function fzCalcula(){
         var a = iniJ[f];
         var vI = (a.vuelos || []).filter(function(v){ return v && v.num; });
         if (!vI.length) return;
-        var hoy = fzALocal(Date.now()), act = ent.filter(function(e){ return e && e.date === f && e.type === 'flight' && !e.isPositioning && !/^\*/.test(String(e.dep || '')); });
+        var hoy = fzALocal(Date.now()), act = ent.filter(function(e){ return e && e.date === f && e.type === 'flight' && !(window.isPosLeg ? window.isPosLeg(e) : (e.isPositioning || e.positioning || /^\*/.test(String(e.dep || '')))); });
         if (!act.length) return;
         var nI = vI.map(function(v){ return v.num; }).sort().join(','),
             nA = act.map(function(e){ return String(e.flightNum || '').toUpperCase(); }).filter(Boolean).sort().join(',');
