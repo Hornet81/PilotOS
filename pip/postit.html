@@ -55,8 +55,17 @@
     dep: limpia(q.get('dep'), 4), arr: limpia(q.get('arr'), 4), std: hora(q.get('sd')), sta: hora(q.get('sa')),
     suf: q.get('suf') === 'LT' ? 'LT' : (q.get('suf') === 'z' ? 'z' : ''), cpt: limpia(q.get('cpt'), 6), fo: limpia(q.get('fo'), 6),
     pax: String(q.get('pax') || '').replace(/\D/g, '').slice(0, 3), wch: String(q.get('wch') || '').replace(/\D/g, '').slice(0, 2),
-    wchR: String(q.get('wr') || '').replace(/\D/g, '').slice(0, 2), wchS: String(q.get('ws') || '').replace(/\D/g, '').slice(0, 2), wchC: String(q.get('wc') || '').replace(/\D/g, '').slice(0, 2)
+    wchR: String(q.get('wr') || '').replace(/\D/g, '').slice(0, 2), wchS: String(q.get('ws') || '').replace(/\D/g, '').slice(0, 2), wchC: String(q.get('wc') || '').replace(/\D/g, '').slice(0, 2),
+    /* A BORDO (14-dic-2026): FOB, hazmat y tripulantes adicionales (sus asientos,
+       «1F.3C», «-» sin asiento). El POB se calcula AQUÍ igual que en la app: sólo
+       con PAX y tripulación (`tr`) escritos. Sin `hz` (enlace viejo), sin banda. */
+    fob: String(q.get('fob') || '').replace(/\D/g, '').slice(0, 6),
+    haz: q.get('hz') === 's' ? 'si' : (q.get('hz') === 'n' ? 'no' : ''),
+    ext: String(q.get('ex') || '').split('.').filter(Boolean).slice(0, 6).map(function(x){ return limpia(x, 3) || '+'; }).join(' ')
   };
+  var TR = String(q.get('tr') || '').replace(/\D/g, '').slice(0, 2);
+  var pobDe = function(d){ var n = d.ext ? d.ext.split(' ').length : 0; return d.pax && TR ? String(+d.pax + +TR + n) : ''; };
+  D.pob = pobDe(D);
   var E = { color: q.get('col'), tema: q.get('tema'), forma: q.get('forma') };
   /* La cara de atrás: los pesos del avión (20-nov-2026, prueba). Llegan como
      mtow_mlw_zfw_dow_doi_js y una «p» detrás si son los de prueba. Sin `pw` la
@@ -100,6 +109,8 @@
       D = JSON.parse(JSON.stringify(BASE));
       D.fl = t.fl; D.dep = t.dep; D.arr = t.arr; D.std = t.std; D.sta = t.sta; D.suf = t.suf;
       D.cs = t.cs; D.conf = false; D.pax = ''; D.wch = ''; D.wchR = ''; D.wchS = ''; D.wchC = '';
+      // FOB, hazmat y adicionales son de cada tramo: el siguiente empieza sin FOB, sin adicionales y en NO HAZMAT.
+      D.fob = ''; D.ext = ''; if (D.haz) D.haz = 'no'; D.pob = '';
     }
     return JSON.stringify(D) !== antes;
   }

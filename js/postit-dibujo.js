@@ -150,7 +150,8 @@
     if (o.length) return 'WCH ' + o.join(' ');
     return d.wch && +d.wch > 0 ? 'WCH ' + d.wch : '';
   }
-  /* datos: { cs, fl, conf, dep, arr, std, sta, suf, cpt, fo, pax, wchR, wchS, wchC (wch: el de antes, sin tipo) }
+  /* datos: { cs, fl, conf, dep, arr, std, sta, suf, cpt, fo, pax, wchR, wchS, wchC (wch: el de antes, sin tipo),
+            fob, pob (ya calculado), haz ('si'|'no'; sin él, sin banda), ext (asientos «1F 3C») }
      txt:   { sinConf } — los rótulos ya en el idioma de quien pinta. */
   function pinta(cv, datos, estilo, txt, diaAhora) {
     if (cv.width !== W) cv.width = W;
@@ -168,20 +169,27 @@
     if (ruta) { c.textAlign = 'left'; c.fillText(ruta, caja.x0 + 8, 44); }
     if (horas) { c.textAlign = ruta ? 'right' : 'center'; c.fillText(horas, ruta ? caja.x1 - 8 : cx, 44); }
 
+    /* Con la banda de A BORDO (FOB · POB · hazmat, 14-dic-2026) el callsign y el
+       vuelo suben y se encogen un poco para dejarle sitio. Un post-it sin `haz`
+       (uno de antes, o la página de Safari vieja) sigue como era. */
+    var banda = d.haz === 'si' || d.haz === 'no';
+    var G = banda ? { cs: 104, ycs: 132, fl: 40, yfl: 196, ysc: 74 } : { cs: 124, ycs: 168, fl: 50, yfl: 252, ysc: 86 };
+
     // El callsign, grande; se encoge para caber.
-    var cs = d.cs || '—', tam = 124;
+    var cs = d.cs || '—', tam = G.cs;
     c.textAlign = 'center';
     do { c.font = '800 ' + tam + 'px ' + MONO; tam -= 4; } while (c.measureText(cs).width > ancho - 16 && tam > 60);
-    c.fillText(cs, cx, 168);
+    c.fillText(cs, cx, G.ycs);
 
     // Debajo, el nº de vuelo; y si no está confirmado, se dice EN el post-it.
-    c.font = '700 50px ' + MONO;
-    c.fillText(d.fl || '', cx, 252);
+    c.font = '700 ' + G.fl + 'px ' + MONO;
+    c.fillText(d.fl || '', cx, G.yfl);
     if (d.cs && !d.conf) {
       c.font = '800 21px -apple-system, system-ui, sans-serif'; c.fillStyle = p.aviso;
-      c.fillText(t.sinConf || 'SIN CONFIRMAR', cx, 86);
+      c.fillText(t.sinConf || 'SIN CONFIRMAR', cx, G.ysc);
       c.fillStyle = p.tinta;
     }
+    if (banda) bandaABordo(c, d, p, caja, MONO);
 
     // Abajo, pequeño: nº de chequeo de los dos pilotos, pasajeros y sillas de
     // ruedas (WCH). La WCH sólo si hay alguna: un «WCH 0» es ruido. Se encoge
@@ -192,6 +200,8 @@
     if (d.pax) trip.push('PAX ' + d.pax);
     var w = wchTxt(d);
     if (w) trip.push(w);
+    // Los tripulantes adicionales, con su asiento («EXT 1F 3C»; sin asiento, «+»).
+    if (d.ext) trip.push('EXT ' + d.ext);
     if (trip.length) {
       var linea = trip.join(trip.length > 2 ? '  ·  ' : '   ·   '), tl = 27;
       var anchoB = 2 * (Math.min(caja.xb1 || caja.x1, caja.x1) - cx);
@@ -199,6 +209,40 @@
       c.fillText(linea, cx, 316);
     }
     return { tema: tema, paleta: p };
+  }
+
+  /* La banda de A BORDO, en tinta llena y letra de papel: lo que se tiene que
+     ver de un vistazo. FOB (kg) · POB · hazmat. Un hueco sin dato dice «—»: el
+     POB sólo llega calculado si PAX y tripulación están escritos. HAZMAT va en
+     una ficha ÁMBAR con su triángulo dibujado (no un glifo: lo dibujaría la
+     fuente); NO HAZMAT, en letra de papel sin ficha. */
+  var AMBAR = '#F59E0B', AMBAR_T = '#451A03';
+  function bandaABordo(c, d, p, caja, MONO) {
+    var by = 222, bh = 62, bx = caja.x0 + 2, bw = caja.x1 - caja.x0 - 4;
+    c.save();
+    redondo(c, bx, by, bw, bh, 12); c.fillStyle = p.tinta; c.fill();
+    var x1 = bx + bw * 0.31, x2 = bx + bw * 0.58, x3 = bx + bw;
+    c.fillStyle = p.papel; c.textAlign = 'center'; c.textBaseline = 'middle';
+    [['FOB', d.fob ? d.fob : '—', 'kg', bx, x1], ['POB', d.pob ? d.pob : '—', '', x1, x2]].forEach(function (k) {
+      var mx = (k[3] + k[4]) / 2;
+      c.font = '700 15px ' + MONO; c.globalAlpha = .85; c.fillText(k[0] + (k[2] && k[1] !== '—' ? ' · ' + k[2] : ''), mx, by + 15); c.globalAlpha = 1;
+      var tv = 32; do { c.font = '800 ' + tv + 'px ' + MONO; tv -= 1; } while (c.measureText(k[1]).width > (k[4] - k[3]) - 16 && tv > 18);
+      c.fillText(k[1], mx, by + 41);
+    });
+    c.globalAlpha = .4; c.fillRect(x1 - 1, by + 10, 2, bh - 20); c.fillRect(x2 - 1, by + 10, 2, bh - 20); c.globalAlpha = 1;
+    var hx = x2 + 9, hw = x3 - x2 - 18, hm = hx + hw / 2, hy = by + bh / 2;
+    if (d.haz === 'si') {
+      redondo(c, hx, by + 8, hw, bh - 16, 9); c.fillStyle = AMBAR; c.fill();
+      c.fillStyle = AMBAR_T; c.font = '800 24px ' + MONO;
+      var tw = c.measureText('HAZMAT').width, tx = hm + 15;
+      c.fillText('HAZMAT', tx, hy + 1);
+      var ax = tx - tw / 2 - 20;   // el triángulo, a la izquierda de la palabra
+      c.beginPath(); c.moveTo(ax, hy - 11); c.lineTo(ax + 12, hy + 10); c.lineTo(ax - 12, hy + 10); c.closePath(); c.fill();
+      c.fillStyle = AMBAR; c.font = '900 14px ' + MONO; c.fillText('!', ax, hy + 3);
+    } else {
+      c.font = '800 21px ' + MONO; c.fillText('NO HAZMAT', hm, hy + 1);
+    }
+    c.restore();
   }
 
   /* ── LA CARA DE ATRÁS: LOS PESOS DEL AVIÓN (20-nov-2026, prueba) ──────────
