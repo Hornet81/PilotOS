@@ -21,6 +21,8 @@
       "They add <b>+{h} h</b> to the block and <b>1</b> international per diem.",
     "Suman <b>+{h} h</b> al bloque y <b>{d}</b> dietas internacionales.":
       "They add <b>+{h} h</b> to the block and <b>{d}</b> international per diem.",
+    "<b>Ya están dentro del total</b>: {v} h de vuelos + {h} h sindicales = <b>{t} h</b>.":
+      "<b>Already included in the total</b>: {v} h of flights + {h} h of union duties = <b>{t} h</b>.",
     "<b>{k}</b> de esos días ya devengaban dieta por su actividad: un día natural no devenga dos (Art. 15.18).":
       "<b>{k}</b> of those days already accrued a per diem for their activity: a calendar day cannot accrue two (Art. 15.18).",
     "día convocado — del roster": "day called up — from the roster",

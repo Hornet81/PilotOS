@@ -186,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1379">
+  <meta name="version" content="Estable.1380">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1379","builtAt":"2026-12-14T07:45:57Z","commit":"2f1d8d5","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1380","builtAt":"2026-12-15T20:46:54Z","commit":"PENDING","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -23619,7 +23619,7 @@ function pcCalc() {
   if (plusTre>0)   rows += pcRow('412','TRE',nTre+' sim.',924.22,plusTre,'var');
   if (plusLsc>0)   rows += pcRow('413','LSC / LCC',pcFmt(hLsc)+' h',51.46,plusLsc,'var');
   if (plusGti>0)   rows += pcRow('414','GRI / Instrucción tierra',dGti+' días',(esp==='cmd'?210.05:161.04),plusGti,'var');
-  if (plusForm>0)  rows += pcRow('415','Plus formación / oficinas',nForm+' ses.',119.03,plusForm,'var');
+  if (plusForm>0)  rows += pcRow('2107','Plus formación / oficinas',nForm+' ses.',119.03,plusForm,'var');
   if (plusJdia>0)  rows += pcRow('420','Plus Jefe de día',dJdia+' días',618.76,plusJdia,'var');
   if (plusJdiaF>0) rows += pcRow('421','Plus Jefe de día festivo',dJdiaF+' días',928.14,plusJdiaF,'var');
   if (rfImp>0) rows += pcRow('510','Retribución Flexible (descuento)','',-rfImp,-rfImp,'','tr-ded');
@@ -23890,6 +23890,13 @@ async function pcImportFromLogbook(month, opts) {
               ? t('<b>{k}</b> de esos días ya devengaban dieta por su actividad: un día natural '
                 + 'no devenga dos (Art. 15.18).', { k:_n - _d })
               : '';
+            /* Decir la CUENTA, no sólo «suman +24 h»: con eso a secas el piloto
+               (diciembre-2026) entendió que faltaba sumarlas a las 67,25 que ya
+               las llevaban dentro. */
+            var _tot = +data.block_hours || 0, _vue = Math.max(0, Math.round((_tot - _h) * 100) / 100);
+            var _nf = function(x){ return x.toLocaleString('es-ES', { maximumFractionDigits:2 }); };
+            _l3 += ' ' + t('<b>Ya están dentro del total</b>: {v} h de vuelos + {h} h sindicales = <b>{t} h</b>.',
+                           { v:_nf(_vue), h:_nf(_h), t:_nf(_tot) });
             _sdEl.innerHTML = _l1 + '<br><span style="opacity:.75">' + _l2 + ' ' + _l3 + '</span>'
                             + (_l4 ? '<br><span style="opacity:.75">' + _l4 + '</span>' : '');
             _sdEl.style.display = 'block';
@@ -24232,6 +24239,9 @@ var PAY_CODE_ALIAS = {
   '2055': '2043',
   '2124': '289', '2122': '289', '2123': '289', '2118': '289',   // 1T · 2T · 3T · 4T
   '2128': '310',                                                 // bono anual de productividad
+  /* Flexiworking: Vueling lo paga como 2036 (nómina de noviembre-2026) y aquí es 226.
+     Salía «no aparece» con la línea delante: −771,84 € de diferencia falsa. */
+  '2036': '226',
 };
 /* Los cuatro códigos del trimestre, para reconocer una nómina de atrasos: en una
    normal solo puede venir uno (art. 15.14, se cobra el mes siguiente al cierre). */
@@ -24279,13 +24289,18 @@ var PAY_COMPARE_MAP = [
   { code:'300',  label:'Bolsa Beneficios',          theo:function(L){return L.plusBolsa;},             kind:'devengo' },
   { code:'310',  label:'Bono productividad',        theo:function(L){return L.bonoProd;},              kind:'devengo' },
   { code:'2114', label:'Formación Online',          theo:function(L){return L.plusFonline;},           kind:'devengo', campos:['pc_fonline'] },
-  { code:'2107', label:'Actividad Oficinas',        theo:function(L){return L.plusOficina;},           kind:'devengo', campos:['pc_oficina'] },
+  /* El 2107 del papel es «PLUS FORM. Y ACTIV. OFIC.»: UNA línea, por día, para la
+     formación (simulador, SBT…) Y la oficina, a 119,03 €. La app las calculaba en
+     dos casillas (2107 y 415) y comparaba cada una por su lado: la nómina de
+     noviembre-2026 salía con «2107 faltan datos» y «415 no aparece» por los mismos
+     dos días. Se comparan juntas; el 415 queda sólo para una nómina que lo traiga. */
+  { code:'2107', label:'Formación y actividad oficinas', theo:function(L){return (L.plusOficina||0)+(L.plusForm||0);}, kind:'devengo', campos:['pc_oficina','pc_formacion'] },
   { code:'2017', label:'Sparring',                  theo:function(L){return L.plusSparring;},          kind:'devengo', campos:['pc_sparring'] },
   { code:'411',  label:'TRI',                       theo:function(L){return L.plusTri;},               kind:'devengo' },
   { code:'412',  label:'TRE',                       theo:function(L){return L.plusTre;},               kind:'devengo' },
   { code:'413',  label:'LSC / LCC',                 theo:function(L){return L.plusLsc;},               kind:'devengo' },
   { code:'414',  label:'GRI / Instrucción tierra',  theo:function(L){return L.plusGti;},               kind:'devengo' },
-  { code:'415',  label:'Plus formación / oficinas', theo:function(L){return L.plusForm;},              kind:'devengo' },
+  { code:'415',  label:'Plus formación / oficinas', theo:function(){return 0;},                         kind:'devengo' },   // ya va en el 2107
   { code:'420',  label:'Plus Jefe de día',          theo:function(L){return L.plusJdia;},              kind:'devengo' },
   { code:'421',  label:'Plus Jefe de día festivo',  theo:function(L){return L.plusJdiaF;},             kind:'devengo' },
   // — Descuento y deducciones (valores positivos salvo RF, que va con signo) —
@@ -24350,12 +24365,31 @@ function pcCompare(real, L){
        de día libre se paga como 2055 y aquí es 2043. El backend ya lo traduce, pero
        sólo al ANALIZAR, así que una nómina subida antes se queda con mappedTo:null y
        esa línea caía en «sin mapear» para siempre — 154,30 € que nadie comparaba. */
+    /* …y también si el `mappedTo` que vino es un código que esta tabla no conoce
+       (el analizador deja a veces el del papel tal cual, «2036»): ese concepto no
+       se compararía nunca. Un `mappedTo` conocido sigue mandando. */
+    var _conocido = function(c){ return PAY_COMPARE_MAP.some(function(m){ return m.code === c; }); };
+    if (code && papel && !_conocido(code) && PAY_CODE_ALIAS[papel]) code = null;
     if (!code && papel) {
       var _cod = PAY_CODE_ALIAS[papel] || papel;
       if (PAY_COMPARE_MAP.some(function(m){ return m.code === _cod; })) code = _cod;
     }
     if (!code){ unmapped.push(ln); return; }
-    if (!by[code]) by[code] = { dev:0, ded:0, conf:1, src:'', srcs:[], n:0, qty:null, rate:null };
+    if (!by[code]) by[code] = { dev:0, ded:0, conf:1, src:'', srcs:[], n:0, qty:null, rate:null, regul:0 };
+    /* ── Regularización de un mes anterior (columna PERIODO = «R») ──────────────
+       Un devengo que en este mes es POSITIVO y aparece en NEGATIVO no es lo que
+       paga este mes: es la compañía corrigiendo otro. Noviembre-2026: «R 2001
+       IMAGINARIA −144,23» + «2001 IMAGINARIA 5 × 144,23» — la app calcula bien las
+       5, pero sumando las dos líneas salía «−144,23 € de menos» en rojo. Se aparta
+       y se dice; el total devengado del papel sigue siendo el que es. Fuera el 510
+       (la retribución flexible ES negativa por diseño). */
+    var _devLn = ppNum(ln.devengo);
+    var _esReg = (String(ln.period || ln.periodo || '').trim().toUpperCase() === 'R')
+              || (_devLn < 0 && code !== '510' && PAY_COMPARE_MAP.some(function(m){ return m.code === code && m.kind === 'devengo'; }));
+    if (_esReg) {
+      by[code].regul += _devLn;
+      return;
+    }
     by[code].n++;
     // La base y el tipo que trae la propia línea: sirven para enseñar la cuenta
     // del papel en las retenciones derivadas.
@@ -24375,6 +24409,12 @@ function pcCompare(real, L){
     if (ss.length === 1){ g.src = ss[0]; return; }
     var muestra = ss.slice(0, 3).join('  +  ') + (ss.length > 3 ? '  + …' : '');
     g.src = 'suma de ' + ss.length + ' líneas: ' + muestra;
+  });
+  // La regularización se DICE en la fila, fuera de la cuenta del mes.
+  Object.keys(by).forEach(function(k){
+    var g = by[k]; if (!g.regul) return;
+    g.src = (g.src ? g.src + '  ·  ' : '') + 'aparte: regularización de un mes anterior '
+          + pcFmt(g.regul) + ' € (no cuenta en este mes)';
   });
 
   /* ── La base del /402 la pone la NÓMINA, no el convenio ────────────────────
@@ -24429,6 +24469,7 @@ function pcCompare(real, L){
   PAY_COMPARE_MAP.forEach(function(m){
     var theo = 0; try { theo = ppNum(m.theo(L)); } catch(e){ theo = 0; }
     var r = by[m.code]; if (r) used[m.code] = true;
+    if (r && !r.n) r = null;   // sólo trae una regularización: este mes no lo paga
     var realVal = r ? (m.kind==='deduccion' ? r.ded : r.dev) : 0;
     var aTheo = Math.abs(theo), aReal = Math.abs(realVal);
     // Concepto que no aplica este mes (ni real ni teórico) → se omite
@@ -25904,7 +25945,9 @@ try { window.pcFlexFromRoster = pcFlexFromRoster; } catch(e){}
    `EVAL` y `EVA` son el MISMO día escrito de dos formas —eCrews manda EVA y la
    tira del calendario lo pinta como EVAL—, así que van los dos: comparar el código
    a pelo con una sola escritura es el fallo de siempre en esta app. */
-var PC_COD_SIM = ['EBT','EVA','EVAL','SIM','SBTO','LPC','OPC','RFSV','RFSM'];
+/* SBTL: sesión de simulador del EBT como SBTO. La nómina de noviembre-2026 paga el
+   15-oct (SBTL) como día de formación en el 2107 y la app no lo contaba. */
+var PC_COD_SIM = ['EBT','EVA','EVAL','SIM','SBTO','SBTL','LPC','OPC','RFSV','RFSM'];
 
 /* ── QUIÉN IMPARTE LA SESIÓN: el roster no lo dice ────────────────────────────
    Un TRI/TRE que DA simulador cobra 800,99 € (TRI) o 924,22 € (TRE) por sesión;

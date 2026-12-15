@@ -442,6 +442,7 @@
     "Convocado · sin actividad todavía": "Called up · no activity yet",
     "Actividad oficinas": "Office activity",
     "Actividad Oficinas": "Office Activity",
+    "Formación y actividad oficinas": "Training and office activity",
     "Actividad real": "Actual activity",
     "actividades importadas": "activities imported",
     "Activo": "Active",
