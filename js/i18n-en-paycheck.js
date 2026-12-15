@@ -377,6 +377,7 @@
     "de PilotOS": "from PilotOS",
     "de ticket": "on receipt",
     "Deducción /SC{0} (mecanismo de solidaridad, {1}+). Cópiala de tu nómina; suele ser estable. {2} si no aparece.": "Deduction /SC{0} (solidarity mechanism, {1}+). Copy it from your payslip; it is usually stable. {2} if it does not appear.",
+    "Deducción /SC{0} (mecanismo de solidaridad). Se calcula sola cada mes sobre lo que tu sueldo pasa de la base máxima de cotización.": "Deduction /SC{0} (solidarity mechanism). Calculated automatically each month on the part of your pay above the maximum contribution base.",
     "deducida del roster": "inferred from the roster",
     "Déjala pagada": "Keep it paid",
     "del 11.º+": "11th+",

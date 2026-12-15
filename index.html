@@ -186,9 +186,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1380">
+  <meta name="version" content="Estable.1381">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1380","builtAt":"2026-12-15T20:46:54Z","commit":"ef3eb94","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1381","builtAt":"2026-12-15T20:53:18Z","commit":"PENDING","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -14571,8 +14571,8 @@ html.day #scr-oes .ot-act-item,html.day #scr-oes .ot-dg-panel{background:#0d1530
       </div>
       <div class="fg" style="margin-top:12px">
         <label class="pc-field-label">Cuota de solidaridad (€/mes)</label>
-        <input class="fi" type="number" id="pc_solidaridad" value="0" step="0.01" min="0">
-        <div class="pc-hint">Deducción /SC0 (mecanismo de solidaridad, 2025+). Cópiala de tu nómina; suele ser estable. 0 si no aparece.</div>
+        <input class="fi" type="number" id="pc_solidaridad" value="0" step="0.01" min="0" readonly tabindex="-1" style="opacity:.75">
+        <div class="pc-hint">Deducción /SC0 (mecanismo de solidaridad). Se calcula sola cada mes sobre lo que tu sueldo pasa de la base máxima de cotización.</div>
       </div>
     </div>
 
@@ -22060,7 +22060,14 @@ var CONVENIO = {
     base_max: 5101.20,
     gral: 0.0485,
     dfp: 0.0155,
-    mei: 0.001
+    mei: 0.001,
+    /* Cuota de SOLIDARIDAD (/SC0, art. 19 bis LGSS, RDL 2/2023): sobre lo que el
+       sueldo del mes pasa de la base máxima, por tramos (hasta +10 %, +10-50 %,
+       más de +50 %). Tipos de 2026: 1,15 / 1,25 / 1,46 %, repartidos como las
+       contingencias comunes: el trabajador paga 4,70 de cada 28,30. Contrastado
+       con 6 nóminas de 2026 de un comandante: enero al céntimo, el resto a <2 €
+       (las líneas «R» del papel recolocan céntimos entre meses). */
+    solidaridad: { tramos: [0.0115, 0.0125, 0.0146], cuota_trabajador: 4.70 / 28.30 }
   },
   dietas: {
     nac:      { sujeta: 31.16,  exenta: 36.06 },
@@ -23524,8 +23531,17 @@ function pcCalc() {
   var ssDFP     = baseSS * SS.dfp;
   var ssMEI     = baseSS * SS.mei;
   var totalSS   = ssGral + ssDFP + ssMEI;
-  // Cuota de solidaridad (/SC0, 2025+) — el piloto la copia de su nómina; estable mes a mes
-  var solidar   = parseFloat((document.getElementById('pc_solidaridad')||{}).value) || 0;
+  /* Cuota de solidaridad (/SC0). Antes se COPIABA de una nómina y se quedaba fija,
+     pero cambia cada mes con lo que se cobra: en 2026 la misma persona pagó de 27,84
+     a 44,22 €, y la copia fallaba hasta 10 €. Se calcula sobre la MISMA base sin
+     tope que la SS (base IRPF + especie), por tramos sobre la base máxima. */
+  var solidar = (function(){
+    var sol = SS.solidaridad; if (!sol) return 0;
+    var x = Math.max(0, (totalDev - dietasExe - rfImp + benefVuelo) - SS.base_max), tp = SS.base_max;
+    var t1 = Math.min(x, tp * 0.1), t2 = Math.min(Math.max(0, x - tp * 0.1), tp * 0.4), t3 = Math.max(0, x - tp * 0.5);
+    return Math.round((t1 * sol.tramos[0] + t2 * sol.tramos[1] + t3 * sol.tramos[2]) * sol.cuota_trabajador * 100) / 100;
+  })();
+  try { var _solEl = document.getElementById('pc_solidaridad'); if (_solEl) _solEl.value = solidar.toFixed(2); } catch(_e){}
   var totalRet  = retIRPF + totalSS + solidar + irpfEsp; // 855 = IRPF + SS + solidaridad + IRPF especie (la RF NO va aquí, va restada del devengado)
   // Vueling presenta el devengado YA con la RF restada (cód.301). Bruto neto = devengado − retribución flexible.
   var totalDevNeto = totalDev - rfImp;
