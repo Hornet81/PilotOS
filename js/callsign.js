@@ -364,9 +364,8 @@
       ref: s ? { date: s.date, flight: s.flight, src: s.src } : null, roster: true, at: Date.now(),
       dep: r.dep, arr: r.arr, std: r.std, sta: r.sta,
       cpt: yo.rol === 'CPT' ? yo.num : arrCpt, fo: yo.rol === 'FO' ? yo.num : arrFo,
-      /* La tripulación (para el POB) es la misma todo el día, como el compañero;
-         el FOB, el hazmat y los tripulantes adicionales son de CADA tramo. */
-      trip: mismoDia ? (h.trip || '') : '', haz: 'no', ext: [] };
+      /* FOB, POB, hazmat y tripulantes adicionales son de CADA tramo. */
+      haz: 'no', ext: [] };
   }
   function mismoAp(a, b) {
     a = String(a || '').replace(/\*/g, '').toUpperCase(); b = String(b || '').replace(/\*/g, '').toUpperCase();
@@ -548,33 +547,23 @@
       }).join('') + '</div></div>';
   }
   /* ── A BORDO: FOB, POB y hazmat (pedido 14-dic-2026) ──────────────────────
-     «Que esté remarcado, para que sea fácil de ver desde el tag». FOB en kg, tal
-     cual lo teclea el piloto. El POB NO se inventa: es PAX + tripulación +
-     tripulantes adicionales, y sólo sale cuando PAX y tripulación están
-     escritos; si falta uno, «—». Hazmat: «No hazmat» por defecto (pedido del
-     piloto, 14-dic-2026). */
+     «Que esté remarcado, para que sea fácil de ver desde el tag». FOB en kg y
+     POB tal cual los teclea el piloto (sin PAX ni tripulación: «ahora no es
+     necesario», 14-dic-2026; el POB es el de la hoja de carga y no se calcula).
+     Hazmat: «No hazmat» por defecto. Los tripulantes adicionales van aparte,
+     con su asiento, y no suman al POB tecleado. */
   var MAX_EXT = 6;
   function hazDe(h) { return h && h.haz === 'si' ? 'si' : 'no'; }
   function extDe(h) { return Array.isArray(h && h.ext) ? h.ext.filter(function (x) { return x && typeof x === 'object'; }).slice(0, MAX_EXT) : []; }
-  function pobDe(h) {
-    var pax = String(h && h.pax || ''), tr = String(h && h.trip || '');
-    if (!/^\d+$/.test(pax) || !/^\d+$/.test(tr)) return '';
-    return String(+pax + +tr + extDe(h).length);
-  }
-  function pobDesglose(h) {
-    var n = extDe(h).length;
-    if (!pobDe(h)) return T('Escribe PAX y tripulación', 'Enter PAX and crew');
-    return (+h.pax) + ' pax + ' + (+h.trip) + T(' trip.', ' crew') + (n ? ' + ' + n + T(n === 1 ? ' adicional' : ' adicionales', ' extra') : '');
-  }
+  function pobDe(h) { var v = String(h && h.pob || ''); return /^\d+$/.test(v) ? String(+v) : ''; }
   function aBordoHtml(h) {
     var hz = hazDe(h);
     return '<div class="cs-ab">' +
       '<div class="cs-ab-t">' + T('A BORDO · SE VE EN EL POST-IT', 'ON BOARD · SHOWN ON THE NOTE') + '</div>' +
       '<div class="cs-chk">' +
         '<label><span>FOB</span><input class="cs-in" data-f="fob" inputmode="numeric" autocomplete="off" maxlength="6" value="' + esc(h.fob || '') + '" placeholder="' + T('combustible', 'fuel') + '"><i class="cs-u">kg</i></label>' +
-        '<label><span>' + T('TRIP', 'CREW') + '</span><input class="cs-in" data-f="trip" inputmode="numeric" autocomplete="off" maxlength="2" value="' + esc(h.trip || '') + '" placeholder="' + T('tripulación', 'crew') + '"></label>' +
+        '<label><span>POB</span><input class="cs-in" data-f="pob" inputmode="numeric" autocomplete="off" maxlength="3" value="' + esc(h.pob || '') + '" placeholder="' + T('a bordo', 'on board') + '"></label>' +
       '</div>' +
-      '<div class="cs-pob"><span>POB</span><b class="cs-pob-v">' + (pobDe(h) || '—') + '</b><i class="cs-pob-d">' + esc(pobDesglose(h)) + '</i></div>' +
       '<div class="cs-haz" role="group" aria-label="Hazmat">' +
         '<button type="button" data-a="haz" data-v="si" class="' + (hz === 'si' ? 'on' : '') + '" aria-pressed="' + (hz === 'si') + '">⚠ HAZMAT</button>' +
         '<button type="button" data-a="haz" data-v="no" class="' + (hz === 'no' ? 'on' : '') + '" aria-pressed="' + (hz === 'no') + '">NO HAZMAT</button>' +
@@ -590,12 +579,6 @@
       }).join('') +
       (l.length < MAX_EXT ? '<button type="button" class="cs-xadd" data-a="ext+">+ ' + T('Añadir tripulante', 'Add crew member') + '</button>' : '') +
       '</div>';
-  }
-  function pobPinta() {
-    var ov = document.getElementById('cs-ov'); if (!ov || !S) return;
-    var v = ov.querySelector('.cs-pob-v'), d = ov.querySelector('.cs-pob-d');
-    if (v) v.textContent = pobDe(S.h) || '—';
-    if (d) d.textContent = pobDesglose(S.h);
   }
   function rutaHtml(h) {
     return ((h.dep || h.arr) ? '<div class="cs-ruta"><span class="cs-apt">' + esc(h.dep || '—') + '</span>' +
@@ -644,9 +627,6 @@
           '<label><span>CPT</span><input class="cs-in" data-f="cpt" inputmode="numeric" autocomplete="off" maxlength="' + MAX_CHK + '" value="' + esc(h.cpt || '') + '" placeholder="' + T('nº chequeo', 'check no.') + '"></label>' +
           '<label><span>FO</span><input class="cs-in" data-f="fo" inputmode="numeric" autocomplete="off" maxlength="' + MAX_CHK + '" value="' + esc(h.fo || '') + '" placeholder="' + T('nº chequeo', 'check no.') + '"></label>' +
         '</div>' +
-        '<div class="cs-chk">' +
-          '<label><span>PAX</span><input class="cs-in" data-f="pax" inputmode="numeric" autocomplete="off" maxlength="3" value="' + esc(h.pax || '') + '" placeholder="' + T('pasajeros', 'passengers') + '"></label>' +
-        '</div>' +
         aBordoHtml(h) +
         extrasHtml(h) +
         wchHtml(h) +
@@ -664,10 +644,10 @@
         '<button type="button" class="cs-guardar" data-a="guardar">' + T('Guardar', 'Save') + '</button>';
     ov.querySelectorAll('.cs-in').forEach(function (inp) {
       inp.addEventListener('input', function () {
-        var f = inp.dataset.f, LD = { pax: 3, fob: 6, trip: 2 };
+        var f = inp.dataset.f, LD = { fob: 6, pob: 3 };
         var v = LD[f] ? String(inp.value || '').replace(/\D/g, '').slice(0, LD[f]) : limpia(inp.value, MAX_CHK);
         if (v !== inp.value) inp.value = v;
-        if (S) { S.h[inp.dataset.f] = v; pobPinta(); pintaPostit(); programaClip(); var a = ov.querySelector('a.cs-safari'); if (a) a.setAttribute('href', urlSafari()); }
+        if (S) { S.h[inp.dataset.f] = v; pintaPostit(); programaClip(); var a = ov.querySelector('a.cs-safari'); if (a) a.setAttribute('href', urlSafari()); }
       });
     });
     /* Los tripulantes adicionales: escribir NO repinta la hoja (cerraría el
@@ -846,8 +826,8 @@
   function urlSafari() {
     var d = datosPintar(), e = estilo(), q = [];
     var par = { cs: d.cs, fl: d.fl, c: d.cs && !d.conf ? '0' : '1', l: en() ? 'en' : 'es', dep: d.dep, arr: d.arr, sd: d.std, sa: d.sta, suf: d.suf,
-      cpt: d.cpt, fo: d.fo, pax: d.pax, wr: d.wchR, ws: d.wchS, wc: d.wchC, wch: d.wchR || d.wchS || d.wchC ? '' : d.wch,
-      fob: d.fob, tr: (S ? S.h : estado()).trip || '', hz: d.haz === 'si' ? 's' : 'n', ex: extDe(S ? S.h : estado()).map(function (x) { return x.s || '-'; }).join('.'), col: e.color, tema: temaAhora(), forma: e.forma };   // el tema va RESUELTO: Safari no sabe en qué modo está la app
+      cpt: d.cpt, fo: d.fo, wr: d.wchR, ws: d.wchS, wc: d.wchC, wch: d.wchR || d.wchS || d.wchC ? '' : d.wch,
+      fob: d.fob, pob: d.pob, hz: d.haz === 'si' ? 's' : 'n', ex: extDe(S ? S.h : estado()).map(function (x) { return x.s || '-'; }).join('.'), col: e.color, tema: temaAhora(), forma: e.forma };   // el tema va RESUELTO: Safari no sabe en qué modo está la app
     Object.keys(par).forEach(function (k) { if (par[k] !== '' && par[k] != null) q.push(k + '=' + encodeURIComponent(par[k])); });
     var sec = tramosParaSafari();
     if (sec) q.push('sec=' + encodeURIComponent(sec));
@@ -889,7 +869,7 @@
     var h = S ? S.h : estado();   // estado(), no lo guardado a pelo: lo guardado puede ser el tramo de antes
     var sd = vista(h.std), sa = vista(h.sta);
     return { cs: h.callsign || '', fl: h.flight || '', conf: !!h.conf, dep: h.dep || '', arr: h.arr || '',
-      std: sd.txt, sta: sa.txt, suf: sd.suf || sa.suf || '', cpt: h.cpt || '', fo: h.fo || '', pax: h.pax || '', wchR: wchN(h, 'R') || '', wchS: wchN(h, 'S') || '', wchC: wchN(h, 'C') || '', wch: h.wch || '',
+      std: sd.txt, sta: sa.txt, suf: sd.suf || sa.suf || '', cpt: h.cpt || '', fo: h.fo || '', pax: '', wchR: wchN(h, 'R') || '', wchS: wchN(h, 'S') || '', wchC: wchN(h, 'C') || '', wch: h.wch || '',
       fob: h.fob || '', pob: pobDe(h), haz: hazDe(h), ext: extDe(h).map(function (x) { return x.s || '+'; }).join(' ') };
   }
   function pintaPostit() {

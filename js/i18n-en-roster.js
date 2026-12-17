@@ -5,6 +5,21 @@
 (function(){
   if (typeof window.pilotosI18nAdd !== 'function') return;
   window.pilotosI18nAdd('en', {
+    /* Los métodos de verificación de Microsoft (#RPSVG, 16-dic-2026).
+       La hoja del MFA ya se traducía ("¿Cómo quieres verificarte?", "Estos son los
+       métodos…") y los SEIS botones de dentro no tenían clave: con la app en inglés
+       salían en castellano — media pantalla traducida, que se ve igual que ninguna.
+       Los rótulos los compone el SERVIDOR (`METHOD_LABEL` de ecrews-proxy.js) y el
+       del SMS y la llamada llevan detrás « · +XX XXXXXXX49»; el traductor parte el
+       nodo por ese « · », así que la clave es el rótulo SOLO y el teléfono vuelve
+       tal cual. Si se añade un método al mapa del servidor, su clave va aquí. */
+    "Notificación en Outlook Mobile": "Notification in Outlook Mobile",
+    "Notificación en Microsoft Authenticator": "Notification in Microsoft Authenticator",
+    "Código de Microsoft Authenticator": "Microsoft Authenticator code",
+    "Código por SMS": "Code by SMS",
+    "Llamada de teléfono": "Phone call",
+    "Llamada al teléfono del trabajo": "Call to work phone",
+    "El SMS y la llamada salen del teléfono registrado en tu cuenta de Microsoft: si no están aquí, se añaden en la seguridad de esa cuenta, no desde PilotOS.": "Text messages and calls come from the phone registered on your Microsoft account: if they are not listed here, you add them in that account's security settings, not from PilotOS.",
     // Contador de días sin cambios (Art. 12.8, 14-nov-2026)
     "Días sin cambios": "No-change days",
     "Días sin cambios usados: {n} de {c} · temporada {t} · se reinicia el {r}": "No-change days used: {n} of {c} · season {t} · resets on {r}",

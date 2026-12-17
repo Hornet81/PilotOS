@@ -35,6 +35,14 @@
   /* Cada serie con el MISMO degradado que su tarjeta del Home: así se reconoce
      de un vistazo sin leer. `pant` es la pantalla en la que sale su aviso. */
   var SERIES = [
+    /* Home: sin aviso ni ▶ (sinAviso). El Home es la pantalla de arranque y un
+       aviso ahí saldría en cada apertura, encima del alta y del briefing. Sus
+       vídeos están en la Guía (Vídeos) y en la hoja de tutoriales. */
+    { k: 'home', pant: 'home', nom: 'Home', g: ['#071B3A', '#123A7A', '#22D3EE'], ac: '#22D3EE', sinAviso: true,
+      eps: [
+        { f: 'home-01', s: 117, t: 'Your sections', es: 'Qué hace cada tarjeta, cómo moverlas, cambiarles el tamaño u ocultarlas, y la barra de abajo.', en: 'What each card does, how to move, resize or hide them, and the bottom bar.' },
+        { f: 'home-02', s: 87, t: 'Your top bar', es: 'ARIA, mercados, plazos, el callsign en el iPad y cómo ordenar la fila de arriba.', en: 'ARIA, markets, deadlines, the callsign on the iPad and how to order the top row.' }
+      ] },
     { k: 'roster', pant: 'roster', nom: 'Roster', g: ['#022A2C', '#03727A', '#00C8A8'], ac: '#2EE6C6',
       ico: '<rect x="16" y="22" width="68" height="62" rx="10"/><path d="M16 40h68M34 14v16M66 14v16"/><circle cx="34" cy="55" r="3.2" class="f"/><circle cx="50" cy="55" r="3.2" class="f"/><circle cx="66" cy="55" r="3.2" class="f"/><circle cx="34" cy="70" r="3.2" class="f"/><circle cx="50" cy="70" r="3.2" class="f"/>',
       eps: [
@@ -61,7 +69,8 @@
         { f: 'fatigue-01', s: 96, t: 'How alert will you be?', es: 'Qué calcula PilotOS con tu roster: horas despierto, reloj del cuerpo y sueño.', en: 'What PilotOS works out from your roster: hours awake, body clock and sleep.' },
         { f: 'fatigue-02', s: 117, t: 'Reading Today', es: 'La vigilia de 2 a 14, los tres colores, el aterrizaje crítico y los motivos.', en: 'Alertness from 2 to 14, the three colours, the critical landing and the reasons.' },
         { f: 'fatigue-03', s: 116, t: 'Your sleep', es: 'Cómo se estima tu sueño, tus datos de sueño y Apple Salud.', en: 'How your sleep is estimated, your sleep data and Apple Health.' },
-        { f: 'fatigue-04', s: 95, t: 'The Clock and the Week', es: 'El reloj de 24 h capa a capa y las jornadas a vigilar de la semana.', en: 'The 24-hour clock layer by layer and the duties to watch this week.' }
+        { f: 'fatigue-04', s: 95, t: 'The Clock and the Week', es: 'El reloj de 24 h capa a capa y las jornadas a vigilar de la semana.', en: 'The 24-hour clock layer by layer and the duties to watch this week.' },
+        { f: 'fatigue-06', s: 95, t: 'Check and reporting', es: 'Cómo te sientes (KSS), el test de reflejos de 3 min y cómo reportar la fatiga.', en: 'How you feel (KSS), the 3-minute reaction test and how to report fatigue.' }
       ] }
   ];
   function serie(k) { for (var i = 0; i < SERIES.length; i++) if (SERIES[i].k === k || SERIES[i].pant === k) return SERIES[i]; return null; }
@@ -311,7 +320,7 @@
   }
   var espera = {};
   function intenta(sr, n) {
-    if (!pantActiva(sr.pant) || esNunca(sr.k) || ahoraNo(sr.k) || !conSesion()) return;
+    if (sr.sinAviso || !pantActiva(sr.pant) || esNunca(sr.k) || ahoraNo(sr.k) || !conSesion()) return;
     var otra = document.getElementById('tut-pop'); if (otra && otra.classList.contains('on')) return;
     var h = document.getElementById('tut-hoja'); if (h && h.classList.contains('on')) return;
     if (despejada(sr.pant)) { aviso(sr.k); return; }
@@ -331,6 +340,7 @@
     return document.querySelector('#scr-' + sr.pant + ' .inner-header .ih-title');
   }
   function ponIcono(sr) {
+    if (sr.sinAviso) return;
     var h = cabeceraDe(sr); if (!h || h.querySelector('.tut-ico')) return;
     estilos();
     var b = document.createElement('button');

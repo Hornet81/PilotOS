@@ -78,10 +78,14 @@
   /* Lo guardado por OTRA cuenta en este aparato no es de este piloto. */
   function deOtro(e) { var u = uid(); return !!(e && e.uid && u && e.uid !== u); }
   function guardaEstado(e) { e.at = Date.now(); e.uid = uid(); guarda(K, e); sube(); }
-  function itemDe(e, s) { for (var i = 0; i < e.lista.length; i++) if (e.lista[i].s === s) return e.lista[i]; return null; }
+  /* El jet fuel de IATA (js/finanzas.js) es una pestaña fija: no está en la lista
+     ni cuenta en los 8 valores, y sus datos los da pilotosFinanzas. */
+  var JET = '__jet', JET_IT = { s: JET, n: 'Jet fuel', t: 'jet', per: 365 };
+  function FIN() { return root.pilotosFinanzas || null; }
+  function itemDe(e, s) { if (s === JET) return FIN() ? JET_IT : null; for (var i = 0; i < e.lista.length; i++) if (e.lista[i].s === s) return e.lista[i]; return null; }
   function homeDe(e) { return itemDe(e, e.home) || e.lista[0]; }
   function cache() { return lee(KC, {}); }
-  function datos(s) { var c = cache()[s]; return c && c.d ? c.d : null; }
+  function datos(s) { if (s === JET) return FIN() ? FIN().deckDatos() : null; var c = cache()[s]; return c && c.d ? c.d : null; }
 
   /* ── números ── */
   function loc() { return EN() ? 'en-GB' : 'es-ES'; }
@@ -94,15 +98,19 @@
   function precioTxt(d, x) {
     if (x == null || !isFinite(x)) return '—';
     if (d && d.tipo === 'indice') return num(x, decDe(x));
+    if (d && d.tipo === 'jet') return miles(x) + ' $/t';
     return num(x, decDe(x)) + mon(d);
   }
+  /* El jet se escribe como lo diría un piloto: «1.153 $/t». toLocaleString('es-ES')
+     no agrupa números de 4 cifras. */
+  function miles(x) { return String(Math.round(+x)).replace(/\B(?=(\d{3})+(?!\d))/g, EN() ? ',' : '.'); }
   function pct(x) { return (x >= 0 ? '+' : '−') + num(Math.abs(x * 100), 1) + ' %'; }
   function flecha(x) { return x >= 0 ? '▲' : '▼'; }
   var MES = { es: ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'], en: ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] };
   function fch(ms) { var d = new Date(ms); return String(d.getDate()).padStart(2, '0') + ' ' + MES[EN() ? 'en' : 'es'][d.getMonth()]; }
   function hora(ms) { var d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
   function tipoTxt(t) {
-    return ({ accion: L('ACCIÓN', 'STOCK'), etf: 'ETF', fondo: L('FONDO', 'FUND'), indice: L('ÍNDICE', 'INDEX'), cripto: L('CRIPTO', 'CRYPTO') })[t] || L('OTRO', 'OTHER');
+    return ({ accion: L('ACCIÓN', 'STOCK'), etf: 'ETF', fondo: L('FONDO', 'FUND'), indice: L('ÍNDICE', 'INDEX'), cripto: L('CRIPTO', 'CRYPTO'), jet: 'JET FUEL · IATA' })[t] || L('OTRO', 'OTHER');
   }
   function nombreDe(it, d) { return (it && it.alias) || (it && it.n) || (d && d.corto) || (it && it.s) || '—'; }
   /* Para pestañas y etiqueta del Home: el nombre CORTO (shortName de la fuente), no el
@@ -266,6 +274,7 @@
     sincroniza(false);
     repinta();
     actualiza(true);
+    if (FIN()) FIN().actualiza(false);
   }
   function cierra() { var ov = document.getElementById('merc-ov'); if (ov) ov.remove(); pintaChip(); }
 
@@ -297,11 +306,18 @@
         '<span class="mc-tab-n">' + esc(cortoDe(x, d)) + '</span>' +
         '<span class="mc-tab-c ' + (d && d.cambio != null ? (d.cambio >= 0 ? 'up' : 'dn') : '') + '">' + (d && d.cambio != null ? flecha(d.cambio) + ' ' + pct(d.cambio) : (cache()[x.s] && cache()[x.s].nf ? L('no encontrado', 'not found') : '—')) + '</span></button>';
     }).join('');
+    if (FIN()) {
+      var dj = datos(JET), onj = !V.cmp && V.act === JET;
+      tabs = '<button type="button" role="tab" class="mc-tab mc-tab-jet' + (onj ? ' on' : '') + '" data-a="tab" data-s="' + JET + '" aria-selected="' + onj + '">' +
+        '<span class="mc-tab-k" style="color:#FFB547">JET FUEL · IATA</span><span class="mc-tab-n">Jet fuel</span>' +
+        '<span class="mc-tab-c ' + (dj && dj.cambio != null ? (dj.cambio >= 0 ? 'up' : 'dn') : '') + '">' + (dj && dj.cambio != null ? flecha(dj.cambio) + ' ' + pct(dj.cambio) : '—') + '</span></button>' + tabs;
+    }
     if (e.lista.length >= 2) tabs += '<button type="button" role="tab" class="mc-tab mc-tab-cmp' + (V.cmp ? ' on' : '') + '" data-a="cmp" aria-selected="' + V.cmp + '"><span class="mc-tab-k">' + L('TODOS', 'ALL') + '</span><span class="mc-tab-n">' + L('Comparar', 'Compare') + '</span><span class="mc-tab-c">%</span></button>';
     var pers = PERIODOS.map(function (p) {
       return '<button type="button" role="tab" class="mc-per' + (per === p[0] ? ' on' : '') + '" data-a="per" data-v="' + p[0] + '" aria-selected="' + (per === p[0]) + '">' + (p[0] === 365 ? L('1A', '1Y') : p[1]) + '</button>';
     }).join('');
-    var aj = V.cmp ? '' : '<button type="button" class="mc-ajustes" data-a="ajustes"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>' +
+    var esJet = !V.cmp && V.act === JET;
+    var aj = (V.cmp || esJet) ? '' : '<button type="button" class="mc-ajustes" data-a="ajustes"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>' +
       L('Ajustes de ', 'Settings for ') + esc(nombreDe(it, datos(it.s))) + (it.bugOn && it.bug ? ' · bug ' + esc(precioTxt(datos(it.s), it.bug)) : '') + '</span><span aria-hidden="true">›</span></button>';
     return cabecera(L('Mercados', 'Markets'), false) +
       '<div class="mc-lista-hd"><span class="mc-k">' + L('TU LISTA', 'YOUR LIST') + ' · ' + e.lista.length + L(' DE ', ' OF ') + MAX + '</span>' +
@@ -311,8 +327,10 @@
       '<div class="mc-pers" role="tablist" aria-label="' + L('Periodo', 'Period') + '">' + pers + '</div>' +
       '<div id="mc-extra"></div>' +
       '<div class="mc-nota"><span class="mc-nota-k">' + L('NOTA', 'NOTE') + '</span><span>' +
+      (esJet ? L('Jet fuel: IATA Jet Fuel Price Monitor, con datos de S&P Global Platts. Una media por semana. Sólo informativo: no es lo que paga Vueling ni asesoramiento financiero.',
+        'Jet fuel: IATA Jet Fuel Price Monitor, with data from S&P Global Platts. One average per week. For information only: not what Vueling pays, nor financial advice.') :
       L('Acciones con unos 15 min de retraso; los fondos, con su último valor liquidativo. Orientativo, no es asesoramiento financiero. Fuente: Yahoo Finance. Tu lista se guarda sólo en este móvil.',
-        'Shares delayed about 15 min; funds show their last net asset value. Indicative only, not financial advice. Source: Yahoo Finance. Your list is stored only on this phone.') + '</span></div>';
+        'Shares delayed about 15 min; funds show their last net asset value. Indicative only, not financial advice. Source: Yahoo Finance. Your list is stored only on this phone.')) + '</span></div>';
   }
 
   /* La gráfica: se repinta sola (el cursor no rehace la pantalla entera). */
@@ -335,7 +353,7 @@
     }
     if (!series.length) {
       var cc = cache()[it.s];
-      box.innerHTML = '<div class="mc-vacio">' + (cc && cc.nf ? L('No encuentro este valor en la fuente. Quítalo y búscalo otra vez.', 'This symbol was not found at the source. Remove it and search again.')
+      box.innerHTML = '<div class="mc-vacio">' + (it.s === JET ? L('Cargando el precio del jet de IATA…', 'Loading the IATA jet fuel price…') : cc && cc.nf ? L('No encuentro este valor en la fuente. Quítalo y búscalo otra vez.', 'This symbol was not found at the source. Remove it and search again.')
         : _error ? L('Sin conexión y sin una copia guardada de este valor.', 'Offline and no saved copy of this symbol.') : L('Cargando la cotización…', 'Loading the quote…')) + '</div>';
       document.getElementById('mc-extra').innerHTML = '';
       G = null; return;
@@ -354,7 +372,7 @@
     var nice = function (r) { var p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; };
     var paso = nice((hi - lo) / 5), niv = [];
     for (var v = Math.ceil(lo / paso) * paso; v <= hi + 1e-9; v += paso) niv.push(v);
-    var eje = function (v) { return V.cmp ? (v >= 0 ? '+' : '') + num(v, Math.abs(paso) < 1 ? 1 : 0) + '%' : (Math.abs(v) >= 10000 ? num(v / 1000, Math.abs(paso) < 1000 ? 1 : 0) + 'k' : num(v, paso < 0.1 ? 2 : paso < 1 ? 2 : paso < 10 ? 1 : 0)); };
+    var eje = function (v) { if (!V.cmp && d && d.tipo === 'jet') return miles(v); return V.cmp ? (v >= 0 ? '+' : '') + num(v, Math.abs(paso) < 1 ? 1 : 0) + '%' : (Math.abs(v) >= 10000 ? num(v / 1000, Math.abs(paso) < 1000 ? 1 : 0) + 'k' : num(v, paso < 0.1 ? 2 : paso < 1 ? 2 : paso < 10 ? 1 : 0)); };
     var rej = niv.map(function (v) { return 'M' + PL + ',' + Y(v).toFixed(1) + ' L' + (PL + PW) + ',' + Y(v).toFixed(1); }).join(' ');
     var ticks = niv.map(function (v) { return 'M' + (W - PR) + ',' + Y(v).toFixed(1) + ' l7,0 M' + (W - PR) + ',' + Y(v + paso / 2).toFixed(1) + ' l4,0'; }).join(' ');
     var vsiMax = [2, 5, 10, 20, 50, 100, 500].filter(function (m) { return Math.abs(cambio * 100) <= m; })[0] || 500;
@@ -385,13 +403,16 @@
       : (esc(nombreDe(it, d)).toUpperCase() + (d && d.mercado ? ' · ' + esc(d.mercado).toUpperCase() : '') + (d && d.moneda ? ' · ' + esc(d.moneda) : ''));
     var grande = V.cmp ? series.map(function (s) { var u = s.pts[s.pts.length - 1][1]; return '<span style="color:' + s.col + '">' + esc(nombreDe(s.it, s.d)) + ' ' + (u >= 0 ? '+' : '−') + num(Math.abs(u), 1) + '%</span>'; }).join('<span class="mc-sep"> · </span>')
       : esc(precioTxt(d, d.precio));
-    var vl = (!V.cmp && d.tipo === 'fondo') ? '<span class="mc-vl">' + L('VALOR LIQUIDATIVO DEL ', 'NAV OF ') + fch(d.tPrecio || main.pts[main.pts.length - 1][0]) + '</span>' : '';
+    var semanas = Math.round((main.pts[main.pts.length - 1][0] - main.pts[0][0]) / (7 * 86400000));
+    var enTxt = (!V.cmp && d.tipo === 'jet') ? L('EN ', 'IN ') + semanas + (semanas === 1 ? L(' SEMANA', ' WEEK') : L(' SEMANAS', ' WEEKS'))
+      : (per === 365 ? L('EN 1 AÑO', 'IN 1 YEAR') : L('EN ', 'IN ') + per + L(' DÍAS', ' DAYS'));
+    var vl = (!V.cmp && d.tipo === 'jet') ? '<span class="mc-vl">' + L('MEDIA DE LA SEMANA AL ', 'AVERAGE FOR THE WEEK TO ') + fch(d.tPrecio) + '</span>' : (!V.cmp && d.tipo === 'fondo') ? '<span class="mc-vl">' + L('VALOR LIQUIDATIVO DEL ', 'NAV OF ') + fch(d.tPrecio || main.pts[main.pts.length - 1][0]) + '</span>' : '';
     var leyenda = V.cmp ? '' : ('<span class="mc-ref" style="top:' + (Y(refV) - 15).toFixed(0) + 'px">REF ' + (per === 365 ? L('1A', '1Y') : per + 'D') + '</span>' +
       '<span class="mc-mx" style="left:' + Math.max(28, Math.min(W - PR - 90, X(main.pts[iMax][0]) + 6)).toFixed(0) + 'px;top:' + Math.max(0, Y(main.pts[iMax][1]) - 18).toFixed(0) + 'px">' + L('MÁX ', 'MAX ') + esc(precioTxt(d, main.pts[iMax][1])) + '</span>' +
       '<span class="mc-mn" style="left:' + Math.max(28, Math.min(W - PR - 90, X(main.pts[iMin][0]) + 6)).toFixed(0) + 'px;top:' + Math.min(226, Y(main.pts[iMin][1]) + 6).toFixed(0) + 'px">' + L('MÍN ', 'MIN ') + esc(precioTxt(d, main.pts[iMin][1])) + '</span>');
     box.innerHTML =
       '<div class="mc-instr-hd"><div class="mc-instr-l"><span class="mc-k">' + titulo + '</span><span class="mc-grande' + (V.cmp ? ' cmp' : '') + '">' + grande + '</span>' + vl + '</div>' +
-      '<div class="mc-instr-r"><span class="mc-cambio ' + (up ? 'up' : 'dn') + '">' + (V.cmp ? '' : flecha(cambio) + ' ' + pct(cambio)) + '</span><span class="mc-k">' + (per === 365 ? L('EN 1 AÑO', 'IN 1 YEAR') : L('EN ', 'IN ') + per + L(' DÍAS', ' DAYS')) + '</span></div></div>' +
+      '<div class="mc-instr-r"><span class="mc-cambio ' + (up ? 'up' : 'dn') + '">' + (V.cmp ? '' : flecha(cambio) + ' ' + pct(cambio)) + '</span><span class="mc-k">' + enTxt + '</span></div></div>' +
       '<div class="mc-graf" style="height:' + H + 'px">' +
       '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
       '<defs><linearGradient id="mcArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + colL + '" stop-opacity=".36"/><stop offset="1" stop-color="' + colL + '" stop-opacity="0"/></linearGradient>' +
@@ -426,7 +447,7 @@
     toque.addEventListener('pointermove', mueve);
     toque.addEventListener('pointerleave', function () { rect = null; cursor(null); });
     toque.addEventListener('pointercancel', function () { rect = null; cursor(null); });
-    document.getElementById('mc-extra').innerHTML = V.cmp ? '' : htmlExtra(it, d, main.pts);
+    document.getElementById('mc-extra').innerHTML = V.cmp ? '' : it.s === JET ? FIN().deckHtml() : htmlExtra(it, d, main.pts);
   }
 
   function cerca(pts, t) { var b = 0; for (var i = 1; i < pts.length; i++) if (Math.abs(pts[i][0] - t) < Math.abs(pts[b][0] - t)) b = i; return b; }
@@ -568,6 +589,7 @@
   /* ══════════════ EVENTOS ══════════════ */
   function muta(fn) { var e = estado(); fn(e); guardaEstado(e); }
   function clic(ev) {
+    if (FIN() && FIN().clic(ev)) return;
     var b = ev.target.closest('[data-a]'); if (!b || b.disabled) return;
     var a = b.getAttribute('data-a'), s = b.getAttribute('data-s');
     if (a !== 'quitarvalor') V.quitar = false;
@@ -600,6 +622,7 @@
   }
   function entrada(ev) {
     var t = ev.target;
+    if (t.id === 'fin-kg') { if (FIN()) FIN().entrada(ev); return; }
     if (t.id === 'mc-q') { V.q = t.value; clearTimeout(_qT); _qT = setTimeout(busca, 350); return; }
     if (t.id === 'mc-bug') {
       var v = +t.value, e = estado(), it = itemDe(e, V.act), d = datos(it.s);
@@ -625,6 +648,12 @@
     pintaChip();
   }
   try { if (root.NAV_CAPAS) root.NAV_CAPAS.push({ id: 'merc-ov', cerrar: function () { if (V.vista !== 'deck') { V.vista = 'deck'; repinta(); } else cierra(); } }); } catch (e) {}
+  /* Llega el jet, cambia la región o se abre una ayuda: se repinta sin perder el sitio. */
+  root.addEventListener('pilotos-jet', function () {
+    if (!abierto() || V.vista !== 'deck') return;
+    var ov = document.getElementById('merc-ov'), y = ov ? ov.scrollTop : 0;
+    repinta(); if (ov) ov.scrollTop = y;
+  });
   function inicio() {
     engancha(); setTimeout(tic, 1500);
     setTimeout(function () { sincroniza(true); }, 2500);
@@ -640,5 +669,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicio); else inicio();
 
-  root.pilotosMercados = { abre: abre, cierra: cierra, actualiza: actualiza, estado: estado, pintaChip: pintaChip, sincroniza: sincroniza, _V: V };
+  root.pilotosMercados = { abierto: abierto, abre: abre, cierra: cierra, actualiza: actualiza, estado: estado, pintaChip: pintaChip, sincroniza: sincroniza, _V: V };
 })(typeof window !== 'undefined' ? window : this);

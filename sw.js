@@ -1,7 +1,7 @@
 // PilotOS Service Worker
 // APP_VERSION lo reescribe scripts/stamp-version.js en cada deploy → cambia el
 // nombre del caché → los cachés de versiones viejas se borran al activar.
-const APP_VERSION = 'Estable.1381';
+const APP_VERSION = 'Estable.1384';
 
 const STATIC_CACHE  = 'pilotos-static-' + APP_VERSION;
 const FONT_CACHE    = 'pilotos-fonts-'  + APP_VERSION;
@@ -51,6 +51,8 @@ const PRECACHE_URLS = [
   'js/tutoriales.js',
   'js/mercados.js',
   'css/mercados.css',
+  'js/finanzas.js',
+  'css/finanzas.css',
   'fatiga/motor.js',
   'fatiga/roster.js',
   'fatiga/perfil.js',
@@ -118,6 +120,8 @@ const PRECACHE_URLS = [
   'js/docs.js',
   'js/swap-motor.js',
   'js/swap.js',
+  // El puntero de toques para grabar tutoriales. Se quedó fuera como los de arriba.
+  'js/touch-cursor.js',
   'css/swap.css',
   'icons/swap.png',
   'js/bottom-nav.js',

@@ -263,9 +263,22 @@ function pinta(v) {
     var lista = (v.availableMethods || []).map(function (x) {
       return '<button class="msmfa-m" data-m="' + esc(x.value) + '">' + esc(x.label || x.value) + '</button>';
     }).join('');
+    /* ── Que no haya SMS no puede ser un callejón (#RPSVG, 16-dic-2026) ──────
+       «En "otras opciones" no aparecía el número de teléfono para mensaje o
+       llamada. Útil si no tienes el iPad de compañía a mano.»
+
+       Lo que esta lista enseña es LO QUE ENTRA OFRECE, sin filtrar nada: está
+       medido. Así que si no sale el SMS es que la cuenta de Microsoft no tiene
+       teléfono registrado — y eso no se añade desde PilotOS. Pero callárselo deja
+       «no lo tengo registrado» y «la app no me lo enseña» con la misma cara, que
+       es justo el reporte. El veredicto lo manda el servidor (`sinTelefono`) para
+       no tener aquí una segunda copia de la lista de métodos de teléfono. */
     h = '<div class="msmfa-t">¿Cómo quieres verificarte?</div>' +
         '<div class="msmfa-s">Estos son los métodos que tiene tu cuenta de Vueling.</div>' +
         (lista || '<div class="msmfa-s">Microsoft no ha ofrecido ninguno.</div>') +
+        (v.sinTelefono
+          ? '<div class="msmfa-s">El SMS y la llamada salen del teléfono registrado en tu cuenta de Microsoft: si no están aquí, se añaden en la seguridad de esa cuenta, no desde PilotOS.</div>'
+          : '') +
         '<button class="msmfa-x" id="msmfa-x">Cancelar</button>';
 
   } else {
@@ -285,6 +298,10 @@ function pinta(v) {
               // El bloqueo ENTRA en la firma: si no, pasar de "escribe" a
               // "comprobando" no repintaría y el campo seguiría abierto.
               (comprobando(v) ? 'chk' : '') + '|' + (v.autoMethod || '') + '|' +
+              // Hoy `sinTelefono` sale de availableMethods, así que no puede cambiar
+              // sin que cambie la lista; va en la firma igualmente, porque esa
+              // dependencia es una suposición y lo que se pinta tiene que entrar.
+              (v.sinTelefono ? 'sintel' : '') + '|' +
               (v.availableMethods || []).map(function (x) { return x.value; }).join(',');
   if (firma === S.firma) return;
   S.firma = firma;
