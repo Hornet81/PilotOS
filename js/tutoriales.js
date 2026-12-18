@@ -63,6 +63,15 @@
         { f: 'paycheck-01', s: 54, t: 'Know your pay', es: 'Acumulado, nómina calculada, auditoría del recibo y gastos.', en: 'Accrued pay, your payslip worked out, the audit and expenses.' },
         { f: 'paycheck-02b', s: 50, t: 'Snap, send, get paid', es: 'Gastos: la foto del ticket, enviar al portal y seguir el pago.', en: 'Expenses: snap the receipt, send it to the portal and track the payment.' }
       ] },
+    { k: 'logbook', pant: 'logbook', nom: 'Logbook', g: ['#1B0B3A', '#3B1E7A', '#A78BFA'], ac: '#C4B5FD',
+      ico: '<path d="M24 16h46a8 8 0 0 1 8 8v60H32a8 8 0 0 1-8-8z"/><path d="M24 76a8 8 0 0 1 8-8h46"/><path d="M38 32h28M38 44h20"/>',
+      eps: [
+        { f: 'logbook-00', s: 81, t: 'Bring your hours in', es: 'Tus horas iniciales: totales de apertura, un Excel u otra app, o tu logbook de papel en fotos.', en: 'Your starting hours: opening totals, an Excel or another app, or your paper logbook in photos.' },
+        { f: 'logbook-01', s: 82, t: 'Your flights, logged for you', es: 'Importar del roster, las horas por ADS-B, MCDU, eCrews o a mano, la noche y PF/PM.', en: 'Import from the roster, times from ADS-B, MCDU, eCrews or by hand, night time and PF/PM.' },
+        { f: 'logbook-02', s: 66, t: 'Fuel and paperwork in seconds', es: 'El combustible del OFP con una foto, estadísticas por avión y ruta, y la nómina del vuelo.', en: 'OFP fuel from a photo, stats by aircraft and route, and the pay for each flight.' },
+        { f: 'logbook-03', s: 58, t: 'Every kind of flight', es: 'Aviación general, instrucción, simulador y más; exportar a PDF EASA y sincronizar.', en: 'General aviation, instruction, simulator and more; EASA PDF export and sync.' },
+        { f: 'logbook-04', s: 60, t: 'Your stats and your map', es: 'Límites de horas EASA, tu carrera, el combustible y el mapa de todo lo que has volado.', en: 'EASA hour limits, your career, fuel and the map of everywhere you have flown.' }
+      ] },
     { k: 'fatigue', pant: 'fatigue', nom: 'Fatigue', g: ['#052E1E', '#0A4D33', '#0F7A4A'], ac: '#34D399',
       ico: '<path d="M18 66A34 34 0 1 1 82 66"/><path d="M50 66L66 40"/><circle cx="50" cy="66" r="4" class="f"/><path d="M26 54h6M68 54h6M50 30v6"/>',
       eps: [
