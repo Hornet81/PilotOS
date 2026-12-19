@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1386">
+  <meta name="version" content="Estable.1387">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1386","builtAt":"2026-12-18T11:35:19Z","commit":"55a0121","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1387","builtAt":"2026-12-19T09:16:59Z","commit":"588104f6","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -14779,7 +14779,7 @@ html.day #scr-oes .ot-act-item,html.day #scr-oes .ot-dg-panel{background:#0d1530
                tiene es el 0 mudo con otra cara. El simulador tiene la suya. -->
           <label class="pc-field-label">Actividad oficinas (días)</label>
           <input class="fi" type="number" id="pc_oficina" value="0" step="1" min="0">
-          <div class="pc-hint">119,03 € / día · OFIC · OFIT · FOS · Sujeto a IRPF y SS</div>
+          <div class="pc-hint">119,03 € / día · OFIC · OFIB · OFIT · FOS · Sujeto a IRPF y SS</div>
           <div class="pc-hint">El <b>simulador</b> va en «Sesiones de simulador», en el bloque de Cargos y formación.</div>
         </div>
       </div>
@@ -49354,6 +49354,7 @@ function rstRenderCalendar(){
     REU:  { bg:'#0891b2', bd:'#0e7490', tx:'#FFFFFF', gl:'rgba(8,145,178,.5)',  emoji:'👥', desc:'Reunión' },
     MTG:  { bg:'#0891b2', bd:'#0e7490', tx:'#FFFFFF', gl:'rgba(8,145,178,.5)',  emoji:'👥', desc:'Reunión' },
     OFIT: { bg:'#5b8def', bd:'#4571d4', tx:'#FFFFFF', gl:'rgba(91,141,239,.5)', emoji:'🏢', desc:'OFIT · Formación en oficina' },
+    OFIB: { bg:'#5b8def', bd:'#4571d4', tx:'#FFFFFF', gl:'rgba(91,141,239,.5)', emoji:'🏢', desc:'OFIB · Oficina' },
     ART:  { bg:'#a67c52', bd:'#8c6743', tx:'#FFFFFF', gl:'rgba(166,124,82,.5)', emoji:'🎓', desc:'ART · Annual Recurrent Training' },
     TRT:  { bg:'#8d6e63', bd:'#6d534b', tx:'#FFFFFF', gl:'rgba(141,110,99,.5)', emoji:'🎓', desc:'TRT · Triannual Recurrent Training' },
     REUT: { bg:'#0891b2', bd:'#0e7490', tx:'#FFFFFF', gl:'rgba(8,145,178,.5)',  emoji:'👥', desc:'Reunión (training)' },
@@ -49610,7 +49611,7 @@ function rstRenderCalendar(){
          : (c==='ELAT' || c==='PPA') ? _BOTTLE_ICON(tx)
          : (c==='REU' || c==='MTG' || c==='REUT') ? _MEET_ICON(tx, bg)
          : (c==='FOS' || c==='ART' || c==='TRT' || c==='VICC') ? _GRAD_ICON(tx)
-         : (c==='OFIT') ? _OFFICE_ICON(tx)
+         : (c==='OFIT' || c==='OFIB') ? _OFFICE_ICON(tx)
          : (c==='VAC' || c==='RVAC' || c==='PVAC' || type==='vacation') ? _VAC_ICON('#FFFFFF')
          : (c==='TR' || c==='LMAF' || c.slice(0,2)==='LM') ? _LEARN_ICON(tx)
          /* FW va por CÓDIGO y ANTES que el tipo, y esto lo enseñó una captura del
@@ -58655,6 +58656,14 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
     'FR':   {type:'f', code:'FR'},          // Servicio de franco (coral, no OFF)
     'F2':   {type:'f', code:'F2'},          // Franco (coral, no OFF)
     'F':    {type:'f', code:'F'},           // Franco
+    /* EF / RF / HFR — también son franco, no día libre (#PLAMI, 17-dic-2026). Solo
+       los conocía `_ecFallbackMap`, que usa la rama de vuelo sin tramos; la rama de
+       TIERRA —por donde llegan— cae a `{type:'off'}` y el día salía libre. En la BD
+       había EF libre a 9 pilotos, RF a 7 y HFR a 2. Estando aquí valen las dos
+       ramas, y al reimportar el día ya no se vuelve a poner libre. */
+    'EF':   {type:'f', code:'EF'},          // Franco ex ruta
+    'RF':   {type:'f', code:'RF'},          // Restricted Franco
+    'HFR':  {type:'f', code:'HFR'},         // Franco (variante)
     'DS':   {type:'off', code:'DS'},        // Day without changes — el piloto pide día sin cambios
 
     // ── VACACIONES ───────────────────────────────────────────────
@@ -58752,6 +58761,11 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
     'OFIT': {type:'training', code:'TR'},   // Office for training dept
     'GRM':  {type:'training', code:'TR'},   // Grooming
     'OFIC': {type:'training', code:'TR'},   // Oficina
+    /* OFIB — Oficina, 08:00-16:00 (#NALG9, 17-dic-2026). No estaba y caía a día
+       libre: el calendario lo pintaba como OFF y la nómina no lo contaba en el 2107.
+       Conserva su código (no 'TR'): `/api/paycheck` reconoce la oficina POR CÓDIGO
+       (`R_OFFICE`), y con 'TR' se pagaría como ground (414). */
+    'OFIB': {type:'training', code:'OFIB'}, // Oficina
     // Actividad sindical (Art. 14.3): NO es formación en tierra. Antes caía a code:'TR'
     // → tira teal con el libro de e-learning y 0 h de duty. Code propio 'SIND' → estilo,
     // color e icono propios + 8 h de duty fijas (0900-1700 LT) en rstRenderStats.
@@ -58915,6 +58929,18 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
                    : (_cu==='SICK' || _cu==='SICD' || _cu==='LSIC' || _cu==='DSIC' || _cu==='ERSK') ? 'sick'
                    : 'off';
       var _offCode = (_offType==='sick') ? 'SICK' : code;
+      /* Lo que EC_MAP dice que es FRANCO o ACTIVIDAD (EF, RF, HFR, OFIB…) no se queda
+         libre solo porque eCrews mande el evento como type 'off' (#NALG9/#PLAMI,
+         17-dic-2026). La lista de arriba solo conocía F/F2/FR. El resto de códigos
+         sigue igual: esta rama no reclasifica nada más. */
+      var _ecmOff = EC_MAP[_cu];
+      if(_ecmOff && (_ecmOff.type === 'f' || _ecmOff.type === 'training')){
+        var _eo = { date:date, type:_ecmOff.type, code:_ecmOff.code, source:'ECREWS' };
+        var _os = (ev.start||'').slice(11,16), _oe = (ev.end||'').slice(11,16);
+        if(_ecmOff.type === 'training' && _os && _oe && !(_os === '00:00' && /^23:59/.test(_oe))){ _eo.std = _os; _eo.sta = _oe; }
+        entries.push(_eo);
+        return;
+      }
       entries.push({ date:date, type:_offType, code:_offCode, source:'ECREWS' });
       return;
     }
@@ -59215,13 +59241,15 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
         var _multi0 = _ecActsDelTitulo(text, _gs0, _gn0);
         if(_multi0.length){
           _multi0.forEach(function(a){
-            var _m = _ecFallbackMap(a.code);
+            /* EC_MAP primero, como la rama de tierra: con solo el fallback, RF/HFR/OFIB
+               salían libres por este camino (#NALG9/#PLAMI, 17-dic-2026). */
+            var _m = _ecMapCode(a.code);
             entries.push({ date:date, type:_m.type, code:_m.code, std:a.std, sta:a.sta, source:'ECREWS' });
           });
         } else {
         var _gc0 = _extractCode(text);
         if(_gc0){
-          var _gm0 = _ecFallbackMap(_gc0);
+          var _gm0 = _ecMapCode(_gc0);
           var _ge0 = { date:date, type:_gm0.type, code:_gm0.code, source:'ECREWS' };
 
           if(_gs0) _ge0.std=_gs0; if(_gn0) _ge0.sta=_gn0;

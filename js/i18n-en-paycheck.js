@@ -257,7 +257,7 @@
     "1 sándwich o equivalente": "1 sandwich or equivalent",
     "1 snack frío": "1 cold snack",
     "1 yogurt o fruta": "1 yogurt or fruit",
-    "119,03 € / día · OFIC · OFIT · FOS · Sujeto a IRPF y SS": "119,03 € / day · OFIC · OFIT · FOS · Subject to IRPF and SS",
+    "119,03 € / día · OFIC · OFIB · OFIT · FOS · Sujeto a IRPF y SS": "119,03 € / day · OFIC · OFIB · OFIT · FOS · Subject to IRPF and SS",
     "119,03 € / sesión · plus formación y actividad en oficinas · sale del": "119,03 € / session · training and office activity allowance · taken from the",
     "12,35 € / hora · Sujeto a IRPF y SS": "12,35 € / hour · Subject to IRPF and SS",
     "31,16 € sujeta + 36,06 € exenta · Total 67,22 €": "31,16 € taxable + 36,06 € exempt · Total 67,22 €",

@@ -661,6 +661,7 @@
     "Ocultar contraseña": "Hide password",
     "OFF — Día libre": "OFF — Day off",
     "OFIT · Formación en oficina": "OFIT · Office training",
+    "OFIB · Oficina": "OFIB · Office",
     "Opciones del roster": "Roster options",
     "otro cambio de tipo de día": "other day-type change",
     "para el Art. 12.9": "towards Art. 12.9",
