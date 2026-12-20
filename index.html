@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1392">
+  <meta name="version" content="Estable.1393">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1392","builtAt":"2026-12-20T10:25:27Z","commit":"8a32de51","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1393","builtAt":"2026-12-20T12:06:11Z","commit":"6c8a6113","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -58411,6 +58411,13 @@ function ecHusoLogbook(payload){
       }
       return vivo;
     }
+    /* ★ 20-dic-2026 (Àlex) — lo RECORDADO sólo vale cuando no sabemos en qué huso
+       llegó la captura. Se guardó para los meses futuros de quien captura sin selector
+       (Marc); pero se quedaba para siempre y mandaba también sobre un selector LEÍDO.
+       A Àlex le entraba diciembre entero −1 h, la firma incluida (el modo «base» es el
+       único que mueve la firma), con el proxy diciendo UTC. Lo vivo sigue mandando. */
+    var _ti = payload && (payload.TimesIn || (payload.meta && payload.meta.timesIn));
+    if (_ti === 'UTC' || _ti === 'LOCAL') return null;
     var g = localStorage.getItem(K_EC_TZ_LOGBOOK);
     return (g === 'utc' || g === 'base') ? g : null;
   } catch(e){ return null; }
