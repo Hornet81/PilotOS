@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1390">
+  <meta name="version" content="Estable.1392">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1390","builtAt":"2026-12-19T12:57:45Z","commit":"aab6c0af","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1392","builtAt":"2026-12-20T10:25:27Z","commit":"8a32de51","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -6124,6 +6124,23 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
   .send-btn:hover{transform:scale(1.05);opacity:.9}
   .send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
   .input-hint{font-size:10px;color:#64748b;margin-top:6px;font-family:'JetBrains Mono',monospace}
+  /* ★ 19-dic-2026 — CAFI en el móvil. Captura de un piloto: al tocar la caja, la
+     página entera salía AMPLIADA (el texto cortado por los dos lados) y el botón de
+     enviar se quedaba fuera, a la derecha. Es iOS: amplía solo al enfocar un campo
+     con letra de MENOS DE 16 px, y éste la tenía a 13. A 16 no amplía.
+     `min-width:0` porque un textarea no encoge por debajo de su ancho de 20
+     columnas: en un móvil de 320 px empujaría otra vez el botón fuera.
+     Y mientras se escribe, la barra inferior (Hoy · Roster · SkyView…) se aparta:
+     en el iPhone quedaba ENCIMA del teclado comiéndose 100 px, y la caja dejaba
+     72 px de hueco para ella. */
+  textarea#user-input{min-width:0}
+  @media (hover:none) and (pointer:coarse){
+    textarea#user-input{font-size:16px}
+    html.cafi-escribe #btabs{display:none!important}
+    html.cafi-escribe .cafi-dark-screen .input-area{padding-bottom:10px!important}
+    html.cafi-escribe #scr-cafi .input-area{bottom:0!important}
+    html.cafi-escribe #input-hint{display:none}
+  }
 
   /* ── ANIMATED PILOT (welcome) ───────────────────────── */
   .pilot-scene{position:relative;width:260px;display:flex;flex-direction:column;align-items:center;gap:12px;margin:0 auto 6px}
@@ -18853,18 +18870,30 @@ function pilotosHusoOffset(){
 }
 /* Devuelve { txt, suf, local }. `suf` es 'LT' o 'z' y NUNCA puede contradecir a `txt`:
    si la hora no se puede convertir, vuelve tal cual y se etiqueta zulú. */
-function pilotosHoraVista(hhmm){
+/* ★ 19-dic-2026 — `fecha` (AAAA-MM-DD, el día del vuelo). Sin ella se sumaba el
+   desfase de HOY a cualquier día: en diciembre (+1) un vuelo de julio (+2) salía una
+   hora antes, y los días de antes del cambio de hora de octubre también. Lo cazó el
+   banco total del huso con un roster real de 10 meses. Con fecha, el desfase es el
+   de ese instante en este dispositivo. */
+function pilotosHoraVista(hhmm, fecha){
   var t = String(hhmm == null ? '' : hhmm).replace(/^[ASE]/, '').slice(0, 5);
   if (!/^\d{1,2}:\d{2}$/.test(t)) return { txt: String(hhmm == null ? '' : hhmm), suf: '', local: false };
   if (!pilotosHusoLocal()) return { txt: t, suf: 'z', local: false };
   var p = t.split(':');
-  var m = ((((+p[0]) * 60 + (+p[1]) + pilotosHusoOffset()) % 1440) + 1440) % 1440;
+  var _off = pilotosHusoOffset();
+  if (fecha && /^\d{4}-\d{2}-\d{2}/.test(String(fecha))) {
+    try {
+      var _d = new Date(String(fecha).slice(0, 10) + 'T' + (t.length === 4 ? '0' + t : t) + ':00Z');
+      if (isFinite(_d.getTime())) _off = -_d.getTimezoneOffset();
+    } catch(e){}
+  }
+  var m = ((((+p[0]) * 60 + (+p[1]) + _off) % 1440) + 1440) % 1440;
   return { txt: String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'),
            suf: 'LT', local: true };
 }
 /* El Home pinta en una tira estrecha: la etiqueta va pegada y pequeña, pero VA. */
-function pilotosHoraTxt(hhmm, sep){
-  var h = pilotosHoraVista(hhmm);
+function pilotosHoraTxt(hhmm, sep, fecha){
+  var h = pilotosHoraVista(hhmm, fecha);
   if (!h.suf) return h.txt;
   return h.txt + (sep == null ? '' : sep) + h.suf;
 }
@@ -19082,7 +19111,7 @@ function dhUpdateRosterCard(){
     html += '<div class="dh-frow"'+style+'>'
           + '<div class="dh-fdate">'+dhRelDayLabel(f.date, now, MONTHS)+'</div>'
           + '<div class="dh-froute">'+dep+'–'+arr+'</div>'
-          + (std ? '<div class="dh-ftime">'+pilotosHoraTxt(std,' ')+'</div>' : '')
+          + (std ? '<div class="dh-ftime">'+pilotosHoraTxt(std,' ',f.date)+'</div>' : '')
           + '</div>';
   });
 
@@ -19144,7 +19173,7 @@ function dhUpdateHeaderStats(allFlights, todayStr, MONTHS, allDuties) {
   nfVal.textContent = dep + '–' + arr;
   // "Hoy · 06:28" / "Mañana · 05:40": el día relativo evita la duda de si el vuelo que
   // se ve es el que ya se ha volado hoy o el de mañana.
-  nfSub.textContent = dhRelDayLabel(nf.date, _now, _MO) + (std ? ' \u00b7 ' + pilotosHoraTxt(std, ' ') : '');
+  nfSub.textContent = dhRelDayLabel(nf.date, _now, _MO) + (std ? ' \u00b7 ' + pilotosHoraTxt(std, ' ', nf.date) : '');
   dhUpdateWeatherCard(nf);
 
   // Duty Time: tramos del día del próximo vuelo
@@ -19242,7 +19271,7 @@ function dhRenderReportCard(nd, _now, _MO){
      no puede depender de cómo se pinte. Lo que sigue a la preferencia es la PRESENTACIÓN:
      se mide en zulú y se proyecta al pintar, nunca al revés. */
   var _repZ    = String(reportDt.getUTCHours()).padStart(2, '0') + ':' + String(reportDt.getUTCMinutes()).padStart(2, '0');
-  var _repV    = pilotosHoraVista(_repZ);
+  var _repV    = pilotosHoraVista(_repZ, reportDt.toISOString().slice(0, 10));
   var repStr   = _repV.txt;
   window._dhRepSuf = _repV.suf;
   var diffMs   = reportDt.getTime() - _now.getTime();
@@ -36945,6 +36974,20 @@ window._initLD=function(){
   })();
 };
 document.getElementById('ld_modal').addEventListener('click',function(e){if(e.target===e.currentTarget)ldCloseModal();});
+// CAFI: mientras se escribe, fuera la barra inferior (el CSS sólo actúa en pantallas
+// táctiles). Al soltar se espera un poco: tocar ENVIAR quita el foco antes del clic,
+// y si la barra volviera en ese instante la caja saltaría y el dedo fallaría el botón.
+(function(){
+  var t = null, h = document.documentElement;
+  document.addEventListener('focusin', function(e){
+    if(!e.target || e.target.id !== 'user-input') return;
+    clearTimeout(t); h.classList.add('cafi-escribe');
+  });
+  document.addEventListener('focusout', function(e){
+    if(!e.target || e.target.id !== 'user-input') return;
+    clearTimeout(t); t = setTimeout(function(){ h.classList.remove('cafi-escribe'); }, 350);
+  });
+})();
 // iOS: al enfocar un campo del modal del logbook, subirlo a la vista — el teclado lo tapaba
 // y no se podía escribir. scrollIntoView centrado tras un pequeño delay (deja abrir el teclado).
 document.addEventListener('focusin',function(e){
@@ -50461,12 +50504,12 @@ window.rosterToggleTZ = function(){
   window.rstAplicarHuso();
 };
 
-function rstFormatTime(t){
+function rstFormatTime(t, fecha){
   if(!t||t.indexOf(':')<0) return t||'--:--';
   /* La conversión es UNA y vive en `pilotosHoraVista` (bloque del Home, exportada):
      escribirla otra vez aquí sería `ES_AIRPORTS` / `ES_IATA` con dos pantallas dando
      dos horas del mismo vuelo, que es literalmente el #4IT1T. */
-  try { if (typeof window.pilotosHoraVista === 'function') return window.pilotosHoraVista(t).txt; } catch(e){}
+  try { if (typeof window.pilotosHoraVista === 'function') return window.pilotosHoraVista(t, fecha).txt; } catch(e){}
   if(!RST.useLT) return t;
   var total = parseInt(t.split(':')[0])*60+parseInt(t.split(':')[1])+RST.tzOffset;
   total = ((total%1440)+1440)%1440;
@@ -52584,8 +52627,8 @@ function rstRenderFatigue(){
           : ['rgba(34,211,238,.65)','rgba(20,184,166,.65)','rgba(99,102,241,.65)','rgba(167,139,250,.65)'];
         var legsHTML = nextDutyFlights.map(function(f,idx){
           // Mismas horas que el resto del roster: si el piloto lo tiene en local, aquí también.
-          var stdDisp = rstFormatTime(f.std ? f.std.slice(0,5) : (f.std_actual?f.std_actual.slice(0,5):'--:--'));
-          var staDisp = rstFormatTime(f.sta ? f.sta.slice(0,5) : (f.sta_actual?f.sta_actual.slice(0,5):'--:--'));
+          var stdDisp = rstFormatTime(f.std ? f.std.slice(0,5) : (f.std_actual?f.std_actual.slice(0,5):'--:--'), f.date);
+          var staDisp = rstFormatTime(f.sta ? f.sta.slice(0,5) : (f.sta_actual?f.sta_actual.slice(0,5):'--:--'), f.date);
           var isPos = window.isPosLeg(f);   // le faltaba isPositioning (el de eCrews) → sin chip POSICIONAL
           var depDisp = f.dep || '?';
           var lc = legColors[idx % legColors.length];
@@ -53087,19 +53130,19 @@ window.rosterSelectDay = function(dateStr){
       var flightCfg = TC2['flight'] || {bg:'#c0392b', tx:'#fff'};
       var legNum = flights.length > 1 ? (i+1) : '';
       // Fila S = hora SCHEDULED BLOQUEADA (std_scheduled) si la tenemos; si no, la std vigente.
-      var dispStd = e.std_scheduled ? rstFormatTime(e.std_scheduled) : (stdOk ? rstFormatTime(e.std) : '--:--');
-      var dispSta = e.sta_scheduled ? rstFormatTime(e.sta_scheduled) : (staOk ? rstFormatTime(e.sta) : '--:--');
+      var dispStd = e.std_scheduled ? rstFormatTime(e.std_scheduled, e.date) : (stdOk ? rstFormatTime(e.std, e.date) : '--:--');
+      var dispSta = e.sta_scheduled ? rstFormatTime(e.sta_scheduled, e.date) : (staOk ? rstFormatTime(e.sta, e.date) : '--:--');
       var timeLabel = RST.useLT ? ' LT' : ' UTC';
       // Cuatro filas independientes — S, A, E, L nunca se solapan
       var hasA = stdActOk || staActOk;   // A = tiempos reales del datalink (automático)
       var hasE = stdEstOk || staEstOk;   // E = tiempos estimados insertados manualmente por la compañía
       var hasL = atdOk    || ataOk;      // L = tiempos reales del Logbook del piloto
-      var dispA_dep = stdActOk ? rstFormatTime(e.std_actual)   : '--:--';
-      var dispA_arr = staActOk ? rstFormatTime(e.sta_actual)   : '--:--';
-      var dispE_dep = stdEstOk ? rstFormatTime(e.std_estimated): '--:--';
-      var dispE_arr = staEstOk ? rstFormatTime(e.sta_estimated): '--:--';
-      var dispL_dep = atdOk    ? rstFormatTime(e.atd)          : '--:--';
-      var dispL_arr = ataOk    ? rstFormatTime(e.ata)          : '--:--';
+      var dispA_dep = stdActOk ? rstFormatTime(e.std_actual, e.date)   : '--:--';
+      var dispA_arr = staActOk ? rstFormatTime(e.sta_actual, e.date)   : '--:--';
+      var dispE_dep = stdEstOk ? rstFormatTime(e.std_estimated, e.date): '--:--';
+      var dispE_arr = staEstOk ? rstFormatTime(e.sta_estimated, e.date): '--:--';
+      var dispL_dep = atdOk    ? rstFormatTime(e.atd, e.date)          : '--:--';
+      var dispL_arr = ataOk    ? rstFormatTime(e.ata, e.date)          : '--:--';
       // Discrepancia: ATD o ATA del Logbook difieren de la hora de calzos de referencia
       // (A, o E si no hay A). S (programado) no se usa como referencia aquí.
       // ⚠ CUALQUIER diferencia cuenta, incluida la de UN minuto: antes el umbral era
@@ -58409,6 +58452,12 @@ function ecTimesInModo(payload){
      discute con una regla. (Al revés no: en hora de BASE las dos cuadran igual
      que en UTC, por eso ese caso hay que preguntarlo.) */
   if(evs && _ecSondaSimetria(evs) === 'local') return 'local';
+  /* ★ 19-dic-2026 — y la FIRMA también: `report` llega siempre en Zulú y la primera
+     salida sigue al selector. Si eCrews no repintó y las horas siguen en local, entre
+     firmar y salir salen horas enteras de más en casi todos los días. Antes esta
+     sonda iba DETRÁS del selector y nunca hablaba en el caso para el que sirve: el
+     banco total importaba esos meses una (invierno) o dos (verano) horas tarde. */
+  if(!man && evs && _ecSondaFirma(evs)) return 'local';   // con respuesta del camino avanzado, manda ella (más abajo)
   if(ti === 'UTC')   return 'utc';
   if(man === 'local' || man === 'utc' || man === 'base') return man;
   // La firma primero: es la que más veces puede hablar y la que menos se equivoca.
