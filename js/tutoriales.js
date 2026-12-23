@@ -72,6 +72,11 @@
         { f: 'logbook-03', s: 58, t: 'Every kind of flight', es: 'Aviación general, instrucción, simulador y más; exportar a PDF EASA y sincronizar.', en: 'General aviation, instruction, simulator and more; EASA PDF export and sync.' },
         { f: 'logbook-04', s: 60, t: 'Your stats and your map', es: 'Límites de horas EASA, tu carrera, el combustible y el mapa de todo lo que has volado.', en: 'EASA hour limits, your career, fuel and the map of everywhere you have flown.' }
       ] },
+    { k: 'swap', pant: 'swap', nom: 'Swap', g: ['#2A0B3A', '#5B1E7A', '#E879F9'], ac: '#F0ABFC',
+      ico: '<path d="M18 36h56l-14-14M82 64H26l14 14"/>',
+      eps: [
+        { f: 'swap-01', s: 78, t: 'Check a swap before you ask', es: 'Comprueba si un cambio es posible, la fatiga, el Swap Board y que el cambio se hace en eCrews.', en: 'Check whether a swap can work, the fatigue, the Swap Board, and that the swap itself is done in eCrews.' }
+      ] },
     { k: 'fatigue', pant: 'fatigue', nom: 'Fatigue', g: ['#052E1E', '#0A4D33', '#0F7A4A'], ac: '#34D399',
       ico: '<path d="M18 66A34 34 0 1 1 82 66"/><path d="M50 66L66 40"/><circle cx="50" cy="66" r="4" class="f"/><path d="M26 54h6M68 54h6M50 30v6"/>',
       eps: [
