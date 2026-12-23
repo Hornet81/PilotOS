@@ -1,7 +1,7 @@
 // PilotOS Service Worker
 // APP_VERSION lo reescribe scripts/stamp-version.js en cada deploy → cambia el
 // nombre del caché → los cachés de versiones viejas se borran al activar.
-const APP_VERSION = 'Estable.1393';
+const APP_VERSION = 'Estable.1394';
 
 const STATIC_CACHE  = 'pilotos-static-' + APP_VERSION;
 const FONT_CACHE    = 'pilotos-fonts-'  + APP_VERSION;
@@ -47,6 +47,7 @@ const PRECACHE_URLS = [
   'js/forzoso.js',
   'js/i18n-en-forzoso.js',
   'js/roster-changes.js',
+  'js/visibilidad-metros.js',
   'js/roster-stats.js',
   'js/tutoriales.js',
   'js/mercados.js',
