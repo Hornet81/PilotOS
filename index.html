@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1396">
+  <meta name="version" content="Estable.1397">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1396","builtAt":"2026-12-23T05:27:57Z","commit":"e6efa87","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1397","builtAt":"2026-12-23T22:09:12Z","commit":"2f12c16","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -6219,8 +6219,12 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
   #pilot-auth-gate{
     position:fixed;inset:0;z-index:9999;
     background:linear-gradient(160deg,#040d1a 0%,#071832 55%,#0a1e3a 100%);
-    display:flex;align-items:center;justify-content:center;
-    padding:20px;
+    /* Rueda (dic-2026): el registro mide más que un móvil y, centrado y sin scroll, se
+       quedaban fuera el correo por arriba y «Crear cuenta» por abajo. Se centra con el
+       margin:auto de la tarjeta, que no recorta por arriba como align-items:center. */
+    display:flex;align-items:flex-start;justify-content:center;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));
     animation:gateIn .4s cubic-bezier(.2,.8,.3,1) both;
   }
   #pilot-auth-gate.hidden{display:none}
@@ -6229,7 +6233,7 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
 
   /* Starfield texture */
   #pilot-auth-gate::before{
-    content:'';position:absolute;inset:0;pointer-events:none;
+    content:'';position:fixed;inset:0;pointer-events:none;
     background-image:
       radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.45) 0%, transparent 100%),
       radial-gradient(1px 1px at 34% 9%,  rgba(255,255,255,.35) 0%, transparent 100%),
@@ -6248,7 +6252,7 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
   }
 
   .pag-card{
-    position:relative;z-index:1;
+    position:relative;z-index:1;margin:auto;box-sizing:border-box;flex-shrink:0;
     background:rgba(7,20,40,.92);
     border:1px solid rgba(34,211,238,.18);
     border-radius:24px;
@@ -33279,7 +33283,9 @@ function ldCrewDbStore(arr){ldCrewDb=arr;localStorage.setItem(LD_CREW_KEY,JSON.s
 async function ldCrewDbFetch(){
   try{
     var url=ldBackendUrl()+'/api/crew';
-    var r=await fetch(url,{headers:{'Accept':'application/json'}});
+    // La lista exige sesión (dic-2026): sin token no se pide, y al entrar se vuelve a llamar.
+    var tk=lsGet('cafi_auth_token',''); if(!tk) return;
+    var r=await fetch(url,{headers:{'Accept':'application/json','Authorization':'Bearer '+tk}});
     if(!r.ok) return;
     var data=await r.json();
     if(data.crew&&data.crew.length){
@@ -61396,8 +61402,15 @@ async function pagDoAuth() {
     return;
   }
 
-  // Registro: la pregunta de verificación tiene que estar contestada.
+  // Registro: los dos datos de chequeo y la pregunta de verificación, contestada.
+  var _cqNum = (document.getElementById('pag-cq-num').value || '').trim();
+  var _cqNom = (document.getElementById('pag-cq-nom').value || '').trim();
   if (!isLogin) {
+    if (!_cqNum || !_cqNom) {
+      err.textContent = 'Escribe tu número y tu nombre de chequeo.';
+      err.classList.add('show');
+      return;
+    }
     if (!_pagVerif) { try { await pagVerifCarga(true); } catch(e){} }
     if (!_pagVerif || _pagVerifResp === null) {
       err.textContent = _pagVerif ? 'Responde la pregunta de verificación para crear la cuenta.'
@@ -61416,7 +61429,8 @@ async function pagDoAuth() {
   try {
     var endpoint = isLogin ? '/auth/login' : '/auth/register';
     // `lang`: los correos de la cuenta (solicitud recibida, boarding complete) salen en el idioma de la app.
-    var body = isLogin ? { email, password: pass } : { email, password: pass, name: email.split('@')[0], airline, lang: window.pilotosLang || 'es',
+    var body = isLogin ? { email, password: pass, lang: window.pilotosLang || 'es' } : { email, password: pass, name: email.split('@')[0], airline, lang: window.pilotosLang || 'es',
+      chequeoNum: _cqNum, chequeoNombre: _cqNom,
       verificacion: { token: _pagVerif && _pagVerif.token, respuesta: _pagVerifResp, website: (document.getElementById('pag-web') || {}).value || '' } };
     var _ctrl = new AbortController();
     var _timer = setTimeout(function(){ _ctrl.abort(); }, 35000);
@@ -61437,7 +61451,10 @@ async function pagDoAuth() {
       // ── Registro: esperar confirmación de email antes de dar acceso ──
       if (!isLogin && (!data.token || data.email_confirmation_required || data.user && !data.user.email_confirmed_at)) {
         err.style.color = '#4ADE80';
-        err.textContent = '✅ Cuenta creada. Revisa tu email y confirma tu dirección antes de entrar.';
+        // Los dos finales NO se pueden decir igual: en uno hay que abrir el correo, en el otro esperar.
+        err.textContent = data.estado === 'revision'
+          ? '✅ Solicitud recibida. No hemos podido verificar tus datos automáticamente: te escribimos en 24-48 horas.'
+          : '✅ Datos verificados. Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.';
         err.classList.add('show');
         btn.disabled = false;
         btn.textContent = 'Crear cuenta →';
@@ -61476,6 +61493,8 @@ async function pagDoAuth() {
       try {
         if (window.PilotProfile) {
           PilotProfile.load();
+          // El nombre de chequeo ya lo puso al registrarse: no se le vuelve a pedir.
+          try { if (data.user.chequeo && PilotProfile.chequeoDelRegistro) PilotProfile.chequeoDelRegistro(data.user.chequeo); } catch(_c){}
           /* ⚠ SE APUNTA AQUÍ que el aparato está en blanco — Beta.889.
              `altaSiToca` se decide cuando conteste la nube, y en beta eso sale a
              PRODUCCIÓN: con el servidor despertándose son segundos, y en esos
@@ -61512,6 +61531,7 @@ async function pagDoAuth() {
           rstPullFromServer();
         }
       }, 800);
+      setTimeout(function(){ try { if (typeof ldCrewDbFetch === 'function') ldCrewDbFetch(); } catch(e){} }, 1000);
       /* Y la NÓMINA (#808). Su único pull era el del arranque, que en un aparato sin
          sesión corre sin token y no pide nada: el piloto entraba en el móvil y tenía
          que volver a subir la nómina del portátil — gastando cupo de IA otra vez. */
@@ -65326,6 +65346,19 @@ function rstatsCambiosHTML(cache, meses){
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- ── CHEQUEO ── (dic-2026) Número y nombre de chequeo contra la lista de
+           tripulación: si coinciden, la cuenta se activa sola al confirmar el correo;
+           si no, revisión manual en 24-48 h. Ver registro-lista.js. -->
+      <div class="pag-field">
+        <label for="pag-cq-num">Número de chequeo</label>
+        <input id="pag-cq-num" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="12345" oninput="this.value=this.value.replace(/\D/g,'')">
+      </div>
+      <div class="pag-field">
+        <label for="pag-cq-nom">Nombre de chequeo</label>
+        <input id="pag-cq-nom" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="APELLIDO">
+        <div class="pag-nota">Tal como sale en la lista de tripulación. Con los dos comprobamos que eres piloto de Vueling.</div>
       </div>
 
       <!-- ── VERIFICACIÓN ── «Hay correos que entran que son falsos» (dic-2026).

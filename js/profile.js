@@ -211,9 +211,15 @@
     if (w.length < 2) return '';
     return w[1].toUpperCase();                    // nombre + PRIMER apellido
   }
+  /* El nombre de chequeo que puso al registrarse (comprobado con la lista). Sólo PROPONE:
+     no se guarda aquí, porque un ppSave en un aparato en blanco lleva fecha de ahora y
+     pisaría el perfil bueno que está bajando de la nube. */
+  var _CQ_REG = '';
+  function ppChequeoDelRegistro(n) { _CQ_REG = String(n || '').trim().slice(0, 40); }
   function ppNombreTrip(rol) {
     var p = String(PROFILE.nombreTripulacion || '').trim();
     if (p) return p;
+    if (_CQ_REG) return _CQ_REG;
     var r = String(rol || PROFILE.rol || '').toUpperCase();
     var cpt = _lsTxt('pilotOS_myname_cpt'), fo = _lsTxt('pilotOS_myname_fo');
     var aprendido = r === 'FO' ? (fo || cpt) : (cpt || fo);
@@ -1913,6 +1919,7 @@
     load: ppLoad, save: ppSave, get: ppGet, data: function () { return PROFILE; },
     clear: ppClear, foto: ppFoto, firma: ppFirma, setFirma: ppSetFirma, quitarFirma: ppQuitarFirma, hydrate: ppHydrate, setFoto: ppSetFoto, quitarFoto: ppQuitarFoto,
     stats: ppStats, contextoIA: ppContextoIA, cloudPull: ppCloudPull,
+    chequeoDelRegistro: ppChequeoDelRegistro,
     altaSiToca: ppAltaSiToca, altaRol: ppAltaRol, altaGuardar: ppAltaGuardar,
     /* El Swap la abre a quien entra sin rol o sin nombre de chequeo. Y DEJA LA
        MARCA del día: sin ella, cada vuelta al Swap abría otra vez la misma hoja

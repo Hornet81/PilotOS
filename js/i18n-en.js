@@ -40,6 +40,22 @@
     '¿Olvidaste tu contraseña?': 'Forgot your password?',
     'Mostrar contraseña': 'Show password',
     'Ocultar contraseña': 'Hide password',
+    'Número de chequeo': 'Crew-list number',
+    'APELLIDO': 'SURNAME',
+    'Tal como sale en la lista de tripulación. Con los dos comprobamos que eres piloto de Vueling.':
+      'Exactly as it appears on the crew list. We use both to check that you are a Vueling pilot.',
+    'Escribe tu número y tu nombre de chequeo.': 'Enter your crew-list number and name.',
+    'Ese correo no parece correcto. Revísalo.': 'That email does not look right. Please check it.',
+    '✅ Datos verificados. Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.':
+      '✅ Details verified. We have sent you an email: open it and confirm to get in. Check your spam folder too.',
+    '✅ Solicitud recibida. No hemos podido verificar tus datos automáticamente: te escribimos en 24-48 horas.':
+      '✅ Request received. We could not verify your details automatically: we will email you within 24-48 hours.',
+    'Te falta confirmar tu correo. Te acabamos de mandar otro enlace: mira también en spam.':
+      'You still need to confirm your email. We have just sent you another link: check your spam folder too.',
+    'Te falta confirmar tu correo. Ya te hemos mandado varios enlaces: mira también en spam.':
+      'You still need to confirm your email. We have already sent you several links: check your spam folder too.',
+    'Estamos verificando tu cuenta. Te escribimos en 24-48 horas; si pasan unos días sin noticias, escribe a support@pilotos.aero.':
+      'We are verifying your account. We will email you within 24-48 hours; if you hear nothing after a few days, write to support@pilotos.aero.',
     'Pregunta de verificación': 'Verification question',
     '↻ Otra pregunta': '↻ Another question',
     'Cargando pregunta…': 'Loading question…',
