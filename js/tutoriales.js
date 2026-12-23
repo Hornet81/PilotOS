@@ -84,6 +84,7 @@
         { f: 'fatigue-02', s: 117, t: 'Reading Today', es: 'La vigilia de 2 a 14, los tres colores, el aterrizaje crítico y los motivos.', en: 'Alertness from 2 to 14, the three colours, the critical landing and the reasons.' },
         { f: 'fatigue-03', s: 116, t: 'Your sleep', es: 'Cómo se estima tu sueño, tus datos de sueño y Apple Salud.', en: 'How your sleep is estimated, your sleep data and Apple Health.' },
         { f: 'fatigue-04', s: 95, t: 'The Clock and the Week', es: 'El reloj de 24 h capa a capa y las jornadas a vigilar de la semana.', en: 'The 24-hour clock layer by layer and the duties to watch this week.' },
+        { f: 'fatigue-05', s: 107, t: 'Your plan', es: 'Las medidas del día: la siesta y el descanso controlado calculados, el café, la luz y la recuperación.', en: 'The measures for your duty: the calculated nap and controlled rest, coffee, light and recovery.' },
         { f: 'fatigue-06', s: 95, t: 'Check and reporting', es: 'Cómo te sientes (KSS), el test de reflejos de 3 min y cómo reportar la fatiga.', en: 'How you feel (KSS), the 3-minute reaction test and how to report fatigue.' }
       ] }
   ];
