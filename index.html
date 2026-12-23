@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1394">
+  <meta name="version" content="Estable.1395">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1394","builtAt":"2026-12-23T05:22:32Z","commit":"37d5a58","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1395","builtAt":"2026-12-23T05:27:02Z","commit":"3297c8db","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -3170,6 +3170,15 @@ select.ld-fi { appearance:none; -webkit-appearance:none; cursor:pointer; }
   font-family:'Space Mono',monospace;font-size:9px;font-weight:700;
   letter-spacing:1.2px;text-transform:uppercase;color:rgba(34,211,238,.45);
   margin-bottom:8px;display:flex;align-items:center;gap:6px;
+}
+/* Nota de una sección de la hoja. Esta hoja SÍ cambia de fondo con el tema
+   (`html.day .ldf-sheet` la pasa a casi blanca), así que lleva sus DOS paletas
+   declaradas, y el color va opaco: un `opacity` encima de un color ya calculado
+   no se puede medir y baja justo en el tema que no estabas mirando. 7,15:1 de
+   noche y 7,35:1 en día. */
+.ldf-nota{
+  font-family:'Space Grotesk',sans-serif;font-size:10.5px;line-height:1.45;
+  color:#94A3B8;margin:-2px 0 12px;
 }
 .ldf-sec::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(34,211,238,.1),transparent)}
 
@@ -9919,6 +9928,7 @@ html.day .ldf-clear{
   background:rgba(109,40,217,.06) !important;
 }
 html.day .ldf-sec{color:#0891B2 !important}
+html.day .ldf-nota{color:#475569 !important}
 html.day .ldf-sec::after{background:linear-gradient(90deg,rgba(8,145,178,.25),transparent) !important}
 /* Chips inactivos */
 html.day .ldf-chip{
@@ -16050,10 +16060,22 @@ html.day #scr-oes .ot-act-item,html.day #scr-oes .ot-dg-panel{background:#0d1530
   <div class="ldf-sheet" id="ldf_sheet">
     <div class="ldf-handle"></div>
     <div class="ldf-hdr">
-      <div class="ldf-title">Filtrar vuelos</div>
+      <div class="ldf-title">Filtrar y ordenar</div>
       <span class="ldf-clear" onclick="ldfClear()">Limpiar todo</span>
     </div>
     <div class="ldf-body">
+      <!-- Orden (#4VL9C). Va PRIMERO: es lo primero que se decide al mirar una
+           lista, y el tester entró aquí a buscarlo y no lo encontró. Por eso el
+           título de la hoja dice ahora «Filtrar y ordenar»: ordenar no es
+           filtrar, y una hoja que sólo prometía filtrar no invitaba a abrirla. -->
+      <div class="ldf-sec" data-i18n-en="Sort">Orden</div>
+      <div class="ldf-chips" id="ldf_chips_sort">
+        <div class="ldf-chip on" data-val="recent" data-kind="sort" onclick="ldfSet('sort',this)">Más reciente</div>
+        <div class="ldf-chip" data-val="old" data-kind="sort" onclick="ldfSet('sort',this)">Más antiguo</div>
+        <div class="ldf-chip" data-val="hours" data-kind="sort" onclick="ldfSet('sort',this)">Más horas</div>
+        <div class="ldf-chip" data-val="sectors" data-kind="sort" onclick="ldfSet('sort',this)">Más vuelos</div>
+      </div>
+      <div class="ldf-nota">«Más horas» y «Más vuelos» ordenan los MESES, de más a menos; dentro de cada mes los días siguen por fecha.</div>
       <!-- Período -->
       <div class="ldf-sec">Período</div>
       <div class="ldf-chips" id="ldf_chips_period">
@@ -29875,7 +29897,87 @@ function ldFmtDay(dateStr){
 // ════════════════════════════════════════════════════
 // LOGBOOK FILTER SYSTEM
 // ════════════════════════════════════════════════════
-var _ldf = { period:'all', year:'', month:'', role:'all', type:'all' };
+var _ldf = { period:'all', year:'', month:'', role:'all', type:'all', sort:'recent' };
+
+/* ── Los minutos de block de una entrada: UNA sola puerta ──────────────────────
+   Estaba escrito a mano TRES veces —`ldParseMins` dentro de `ldRender`, el regex
+   del total de la cinta en `ldfUpdateUI` y el del orden de abajo habría sido la
+   cuarta—, y las tres tienen que dar lo mismo o el total de la cinta deja de
+   cuadrar con la suma de las cabeceras de mes, que es justo lo que ese total
+   existe para poder comprobar a ojo. Es `ES_AIRPORTS` / `ES_IATA` en miniatura.
+   Exige dígitos a propósito: `ldT2m('--:--')` devolvería 0 y «--:--» es un valor
+   de verdad que manda eCrews — un 0 mudo dentro de una suma de horas no se ve. */
+function ldBlockMin(e){
+  var m=String((e&&e.block)||'').match(/^(\d{1,2}):(\d{2})$/);
+  return m ? parseInt(m[1],10)*60+parseInt(m[2],10) : 0;
+}
+
+/* ── Orden de la lista (#4VL9C) ───────────────────────────────────────────────
+   «No encuentro un sistema de ordenado para el logbook, ordenar por más
+   actividad, por antiguo» (17-dic-2026). No existía: `ldfApply` sólo FILTRA, y
+   el orden de la lista era un efecto colateral de cómo estaba ordenado el array
+   global `ldEntries` (cuatro `.sort` repartidos por el archivo, todos por fecha
+   descendente). O sea que el tester no es que no lo encontrara.
+
+   ⚠ El orden se decide AQUÍ, en la vista, y nunca tocando `ldEntries`: de ese
+   array viven también el PDF EASA, el CSV, el saldo de partida y las
+   estadísticas, y reordenarlo les cambiaría el suyo sin que nadie lo pidiera.
+
+   ⚠⚠ Y «más actividad» ordena MESES, no vuelos sueltos. La lista va agrupada por
+   mes y por día con su cabecera pegajosa: ordenando los vuelos por duración, un
+   vuelo de enero y otro de marzo saldrían seguidos bajo cabeceras de mes
+   repetidas y la agrupación dejaría de significar nada. Ordenando los GRUPOS se
+   conserva la lectura y «el mes que más volé» se ve de un vistazo.
+
+   Dentro de cada mes los días siguen en orden cronológico. La lista PLANA queda
+   ya en el orden final, así que la paginación de 30 y el agrupador de `ldRender`
+   —que toma los meses por orden de aparición— funcionan sin tocarse. */
+/* El rótulo de cada orden está DOS veces en pantalla: en su ficha de la hoja (que
+   es marcado, y lo traduce el motor de i18n por su nodo de texto) y en la cinta de
+   estado (que se compone en ejecución). Así que la traducción pasa por el MISMO
+   diccionario en los dos sitios — con una tabla inglesa aquí dentro serían dos
+   traducciones de la misma frase esperando a separarse. */
+var LDF_ORDEN = { recent:'Más reciente', old:'Más antiguo', hours:'Más horas', sectors:'Más vuelos' };
+function ldfOrdenTxt(k){
+  var es=LDF_ORDEN[k]||LDF_ORDEN.recent;
+  try{ return (typeof window.t==='function' ? (window.t(es)||es) : es); }catch(_){ return es; }
+}
+function ldfOrdena(lista){
+  var s=_ldf.sort||'recent';
+  function hora(e){
+    var t=String((e&&(e.atd||e.aobt||e.std||e.sched_out))||'');
+    var m=t.match(/^(\d{1,2}):(\d{2})$/);
+    return m ? parseInt(m[1],10)*60+parseInt(m[2],10) : -1;
+  }
+  function cmpFecha(a,b,asc){
+    var da=(a&&a.date)||'', db=(b&&b.date)||'';
+    if(da!==db) return asc ? (da<db?-1:1) : (da<db?1:-1);
+    var ha=hora(a), hb=hora(b);
+    return asc ? ha-hb : hb-ha;
+  }
+  if(s==='old')    return lista.slice().sort(function(a,b){ return cmpFecha(a,b,true); });
+  if(s!=='hours' && s!=='sectors') return lista.slice().sort(function(a,b){ return cmpFecha(a,b,false); });
+
+  // Totales por MES sobre TODO el conjunto filtrado, no sólo la página que se ve.
+  var tot={};
+  lista.forEach(function(e){
+    var mk=(e&&e.date)?e.date.slice(0,7):'0000-00';
+    if(!tot[mk]) tot[mk]={h:0,n:0};
+    tot[mk].h+=ldBlockMin(e); tot[mk].n++;
+  });
+  // Empate: manda el mes más reciente, para que dos meses iguales no se
+  // intercambien entre repintados y la lista no «baile» sola.
+  var rank={};
+  Object.keys(tot).sort(function(a,b){
+    var va=(s==='hours')?tot[a].h:tot[a].n, vb=(s==='hours')?tot[b].h:tot[b].n;
+    return vb!==va ? vb-va : (a<b?1:-1);
+  }).forEach(function(mk,i){ rank[mk]=i; });
+  return lista.slice().sort(function(a,b){
+    var ma=(a&&a.date)?a.date.slice(0,7):'0000-00', mb=(b&&b.date)?b.date.slice(0,7):'0000-00';
+    if(ma!==mb) return rank[ma]-rank[mb];
+    return cmpFecha(a,b,false);
+  });
+}
 
 /* ── Abrir el logbook en el día de HOY ────────────────────────────────────────
    La lista va de más nuevo a más viejo y paginada de 30 en 30, así que un piloto
@@ -29899,7 +30001,11 @@ function _ldFiltroActivo(){
   if(b && String(b.value||'').trim()) return true;
   return !!(_ldf.year || _ldf.month || (_ldf.period&&_ldf.period!=='all')
          || (_ldf.role&&_ldf.role!=='all'&&_ldf.role!=='all-role')
-         || (_ldf.type&&_ldf.type!=='all'&&_ldf.type!=='all-type'));
+         || (_ldf.type&&_ldf.type!=='all'&&_ldf.type!=='all-type')
+         /* El ORDEN cuenta aquí a propósito: con «más antiguo» o «más horas», saltar
+            al día de hoy manda al piloto a un sitio que no es el principio de SU
+            lista — con «más antiguo», al final del todo. */
+         || (_ldf.sort&&_ldf.sort!=='recent'));
 }
 /* Día al que anclar: hoy si tiene vuelos; si no, el más reciente que no sea futuro.
    Devuelve null si el logbook solo tiene vuelos futuros (nada que rellenar todavía). */
@@ -29953,6 +30059,7 @@ function ldAnclaHoy(){
 function ldfOpen(){
   ldfBuildTypes();
   ldfBuildPeriod();
+  ldfSyncOrdenUI();
   var tabs=document.getElementById('btabs');
   if(tabs){tabs.style.transform='translateY(100%)';tabs.style.transition='transform .2s';}
   document.getElementById('ldf_ov').classList.add('open');
@@ -30012,6 +30119,14 @@ function ldfPeriodQuick(val){
   _ldf.period=val; _ldf.year=''; _ldf.month='';
   ldfSyncPeriodUI(); ldFilter(); ldfUpdateUI();
 }
+// Refleja el orden elegido en sus fichas. Se llama al limpiar y al abrir la hoja:
+// las de año y mes se generan cada vez (`ldfBuildPeriod`), pero las del orden son
+// marcado fijo y hay que encenderlas a mano.
+function ldfSyncOrdenUI(){
+  document.querySelectorAll('#ldf_chips_sort .ldf-chip').forEach(function(c){
+    c.classList.toggle('on', c.dataset.val===(_ldf.sort||'recent'));
+  });
+}
 // Refleja el estado en las 3 filas de fichas (rápido / año / mes).
 function ldfSyncPeriodUI(){
   var noQuickActive = !_ldf.year && !_ldf.month;
@@ -30026,15 +30141,16 @@ function ldfSyncPeriodUI(){
   });
 }
 function ldfClear(){
-  _ldf={period:'all',year:'',month:'',role:'all',type:'all'};
+  _ldf={period:'all',year:'',month:'',role:'all',type:'all',sort:'recent'};
   // Reset chips
-  ldfSyncPeriodUI();
+  ldfSyncPeriodUI(); ldfSyncOrdenUI();
   document.querySelectorAll('#ldf_chips_meta [data-kind="role"]').forEach(function(c){c.classList.toggle('on',c.dataset.val==='all-role')});
   document.querySelectorAll('#ldf_chips_meta [data-kind="type"]').forEach(function(c){c.classList.toggle('on',c.dataset.val==='all-type')});
   ldFilter(); ldfUpdateUI();
 }
 function ldfHasActive(){
-  return _ldf.period!=='all'||_ldf.year||_ldf.month||_ldf.role!=='all'||_ldf.type!=='all';
+  return _ldf.period!=='all'||_ldf.year||_ldf.month||_ldf.role!=='all'||_ldf.type!=='all'
+      ||(_ldf.sort&&_ldf.sort!=='recent');
 }
 function ldfUpdateUI(){
   var btn=document.getElementById('ldf_btn');
@@ -30059,11 +30175,12 @@ function ldfUpdateUI(){
        mes, 12m, 90d, rol o tipo). Se suma el BLOCK, que es lo que suman las cabeceras
        de mes, para que el total de arriba cuadre con la suma de las de abajo. */
     var _fMin=0;
-    ldFiltered.forEach(function(e){
-      var m=String(e&&e.block||'').match(/^(\d{1,2}):(\d{2})$/);
-      if(m) _fMin+=parseInt(m[1],10)*60+parseInt(m[2],10);
-    });
+    ldFiltered.forEach(function(e){ _fMin+=ldBlockMin(e); });
     var _fH=_fMin?(Math.floor(_fMin/60)+'h '+('0'+(_fMin%60)).slice(-2)+'m'):null;
+    /* El orden va en la cinta cuando no es el de siempre: si no, «más antiguo» y
+       «más horas» reordenan la lista entera sin que nada diga por qué, y eso se ve
+       igual que un logbook que se ha desordenado solo. */
+    if(_ldf.sort&&_ldf.sort!=='recent') parts.push(ldfOrdenTxt(_ldf.sort));
     bannerTxt.textContent=(ldFiltered.length)+' vuelos'+(_fH?' · '+_fH:'')+' · '+parts.join(' · ');
   }
 }
@@ -30087,7 +30204,7 @@ function ldfBuildTypes(){
 }
 function ldfApply(entries){
   var now=new Date();
-  return entries.filter(function(e){
+  return ldfOrdena(entries.filter(function(e){
     // Período rápido (relativo)
     if(_ldf.period==='90d'){ if((now-new Date(e.date))>90*864e5) return false; }
     else if(_ldf.period==='12m'){ if((now-new Date(e.date))>365*864e5) return false; }
@@ -30099,7 +30216,7 @@ function ldfApply(entries){
     // Type
     if(_ldf.type!=='all'&&_ldf.type!=='all-type'&&e.acType!==_ldf.type) return false;
     return true;
-  });
+  }));
 }
 
 /* ── Punto de estado del vuelo ──────────────────────────────────────────────
@@ -30173,7 +30290,9 @@ function ldRender(){
   // ── Helpers ────────────────────────────────────────────────────
   // En inglés van por código y no por diccionario: "MAR" es martes aquí y marzo en las gráficas.
   var DAYS_ES=window.pilotosLang==='en'?['SUN','MON','TUE','WED','THU','FRI','SAT']:['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB'];
-  function ldParseMins(t){if(!t)return 0;var m=String(t).match(/^(\d{1,2}):(\d{2})$/);return m?parseInt(m[1])*60+parseInt(m[2]):0;}
+  // El block de una entrada sale de ldBlockMin (una puerta); esta sigue existiendo
+  // para los pocos sitios que parsean una duración suelta y no una entrada.
+  function ldParseMins(t){return ldBlockMin({block:t});}
   function ldFmtBlock(mins){if(!mins)return null;var h=Math.floor(mins/60),m=mins%60;return h+'h '+(m<10?'0':'')+m+'m';}
   function ldGetDow(dateStr){if(!dateStr)return'';var p=dateStr.split('-');var d=new Date(+p[0],+p[1]-1,+p[2]);return DAYS_ES[d.getDay()]||'';}
 

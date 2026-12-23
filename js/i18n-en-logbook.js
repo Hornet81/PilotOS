@@ -469,6 +469,19 @@
     "Fecha, ruta y block time son obligatorios": "Date, route and block time are required",
     "Fiabilidad del logbook": "Logbook reliability",
     "filas de ejemplo/vacías omitidas": "sample/empty rows skipped",
+    /* Orden de la lista (#4VL9C). Los cuatro rótulos salen DOS veces en pantalla
+       —su ficha en la hoja y la cinta de estado, que los pide por `window.t`—, así
+       que la traducción vive sólo aquí. «Orden» va por `data-i18n-en` en el
+       marcado: una palabra suelta como clave es GLOBAL y traduciría cualquier
+       nodo de la app que sea exactamente esa palabra.
+       «Filtrar vuelos» se queda aunque el título ya diga «Filtrar y ordenar»: el
+       Service Worker sirve la app anterior un rato después de subir la versión. */
+    "Filtrar y ordenar": "Filter and sort",
+    "Más reciente": "Newest first",
+    "Más antiguo": "Oldest first",
+    "Más horas": "Most hours",
+    "Más vuelos": "Most flights",
+    "«Más horas» y «Más vuelos» ordenan los MESES, de más a menos; dentro de cada mes los días siguen por fecha.": "\u00abMost hours\u00bb and \u00abMost flights\u00bb sort the MONTHS, highest first; within each month the days stay in date order.",
     "Filtrar vuelos": "Filter flights",
     "Filtro activo": "Filter active",
     "foto": "photo",
