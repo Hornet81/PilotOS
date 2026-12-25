@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1398">
+  <meta name="version" content="Estable.1399">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1398","builtAt":"2026-12-23T22:23:56Z","commit":"8f24e80","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1399","builtAt":"2026-12-25T18:50:06Z","commit":"PENDING","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -31726,6 +31726,10 @@ function upgUpdateCards() {
   var plan   = pilotPlan();
   var cycle  = lsGet('pilotOS_cycle', 'month');   // ciclo de la suscripción viva
   var isBeta = (plan === 'beta');
+  // Tester que paga: conserva Beta, pero la pantalla lo trata como el Pro que paga
+  // (gestionar, cancelar, cambiar), no como a alguien que aún puede contratar.
+  var betaPaga = isBeta && _upgBetaPaga;
+  if (betaPaga) { isBeta = false; plan = 'pro'; }
   var prueba = (plan === 'pro') ? pilotTrialDias() : 0;
   var paid   = !prueba && (plan === 'pro' || plan === 'unlimited');
   var cur    = prueba ? 0 : ((UPG_RANK[plan] != null) ? UPG_RANK[plan] : 0);
@@ -31733,6 +31737,8 @@ function upgUpdateCards() {
   var chip = document.getElementById('upg-current-chip');
   if (chip) {
     if (isBeta)      { chip.textContent = 'PLAN ACTUAL · BETA (TESTER)'; chip.hidden = false; }
+    else if (betaPaga) { chip.textContent = 'PLAN ACTUAL · BETA + PRO ' +
+                         (cycle === 'year' ? 'ANUAL' : 'MENSUAL'); chip.hidden = false; }
     else if (prueba) { chip.textContent = 'PRUEBA GRATUITA · PRO · ' +
                          (prueba === 1 ? 'QUEDA 1 DÍA' : 'QUEDAN ' + prueba + ' DÍAS'); chip.hidden = false; }
     else if (paid)   { chip.textContent = 'PLAN ACTUAL · ' + UPG_NAME[plan].toUpperCase() +
@@ -31774,6 +31780,7 @@ function upgUpdateCards() {
 // El ciclo vivo (mensual/anual) sólo lo sabe el servidor. Una lectura por
 // sesión al endpoint que ya existe; si difiere de lo guardado, repinta.
 var _upgBillingFetched = false;
+var _upgBetaPaga = false;      // tester con suscripción viva (lo dice el servidor)
 function upgSyncBilling() {
   if (_upgBillingFetched) return;
   var token = lsGet('cafi_auth_token', '');
@@ -31787,6 +31794,8 @@ function upgSyncBilling() {
     pilotosGuardaPrueba(d.trial);
     if (_tr0 !== lsGet('pilotOS_trial_until','')) changed = true;
     if (d.plan && d.plan !== lsGet('pilotOS_plan','free')) { lsSet('pilotOS_plan', d.plan); changed = true; }
+    var _bp = d.plan === 'beta' && !!d.billing && ['active','trialing','past_due'].indexOf(d.billing.status) !== -1;
+    if (_bp !== _upgBetaPaga) { _upgBetaPaga = _bp; changed = true; }
     if (d.billing && d.billing.cycle && d.billing.cycle !== lsGet('pilotOS_cycle','month')) {
       lsSet('pilotOS_cycle', d.billing.cycle); changed = true;
     }
@@ -31811,7 +31820,7 @@ function upgPlanAction(plan) {
   var cur = pilotPlan();
   if (plan === 'free') return upgPortal();                       // cancelar → portal
   if (cur === 'pro' && pilotTrialDias()) return upgStartCheckout(plan);   // en prueba no hay suscripción que cambiar
-  if (cur === 'pro' || cur === 'unlimited') return upgChangePlan(plan);
+  if (cur === 'pro' || cur === 'unlimited' || (cur === 'beta' && _upgBetaPaga)) return upgChangePlan(plan);
   return upgStartCheckout(plan);
 }
 
@@ -31856,7 +31865,8 @@ async function upgChangePlan(plan) {
     if (!res.ok) throw new Error(data.error || data.message || 'No se pudo cambiar el plan');
     lsSet('pilotOS_plan',  data.plan  || plan);
     lsSet('pilotOS_cycle', data.cycle || upgCycle);
-    showToast('✓ Plan cambiado a ' + UPG_NAME[data.plan || plan] + ' ' + ciclo, 'success');
+    _upgBetaPaga = data.plan === 'beta';
+    showToast('✓ Plan cambiado a ' + UPG_NAME[plan] + ' ' + ciclo, 'success');
     if (typeof sbUpdatePlanBadge === 'function') sbUpdatePlanBadge();
   } catch(e) {
     showToast('Error: ' + e.message, 'error');
