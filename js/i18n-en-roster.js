@@ -576,6 +576,7 @@
     "hora local, ya dentro de tu día libre": "local time, already into your day off",
     "Horas": "Hours",
     "Horas prog.": "Sched. hours",
+    "Horas reales": "Actual hours",
     "horas que habías editado": "times you had edited",
     "Hoy · Report": "Today · Report",
     "Hoy · Report {0} UTC": "Today · Report {0} UTC",

@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1399">
+  <meta name="version" content="Estable.1408">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1399","builtAt":"2026-12-25T18:50:06Z","commit":"f88edbe","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1408","builtAt":"2026-12-28T21:34:42Z","commit":"3e747c6","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -37265,6 +37265,7 @@ document.addEventListener('focusin',function(e){
 <script src="fatiga/doc-figuras.js"></script>
 <script src="fatiga/pantalla.js"></script>
 <script src="js/roster-stats-viz.js"></script>
+<script src="js/bono700.js"></script>
 <script src="js/career.js"></script>
 <script src="js/logbook-aurora.js"></script>
 <script src="js/paycheck-secciones.js"></script>
@@ -48891,6 +48892,8 @@ window.RST = RST;    // exponer globalmente para módulos externos (patrón fijo
 // ── Persist ──
 function rstSave(){
   try{ _rstReconcileSched(); }catch(e){}   // bloquea la scheduled antes de persistir
+  /* La programada de cada tramo se guarda ANTES de que eCrews la cambie por la real. */
+  try{ if(window.Bono700) Bono700.apunta(RST.entries); }catch(e){}
   try { localStorage.setItem('pilotOS_roster', JSON.stringify(RST.entries)); localStorage.removeItem('pilotOS_roster_cleared'); } catch(e){}
   // Avisar a quien dependa del roster: SkyView/BRIEF se monta UNA sola vez y necesita
   // re-renderizar para releerlo; si no se queda con el leg placeholder.
@@ -50489,6 +50492,7 @@ function rstRenderStats(){
   var sd=document.getElementById('rst-s-duty');
   var sdd=document.getElementById('rst-s-duty-days');
   if(sf)  sf.textContent = flights;
+  rstPintaHorasProg(monthKey);
   if(sh)  sh.textContent  = displayBlock > 0 ? m2h(displayBlock) : '0h';
   if(ss)  ss.textContent  = standby;
   if(so)  so.textContent  = off;
@@ -50511,6 +50515,72 @@ function rstRenderStats(){
 }
 
 
+/* Programadas y reales, cada una en su pastilla (#CW56J). La que había decía
+   «Horas prog.» y llevaba el bloque oficial de eCrews, que es el REAL en cuanto se
+   vuela. La cuenta es la del bono (`Bono700.progMes`): no escribir otra.
+   Sin programada en más de la mitad de los vuelos (eCrews la borra al volar) no se
+   enseña un total que serían horas reales con otro nombre: «—», y al tocar lo dice. */
+var RST_HP = { n:0, sin:0 };
+/* La programada que eCrews no manda, deducida de otros rosters (bloques-comerciales.js).
+   Se guarda por mes para que salga también sin cobertura; se repregunta al día. */
+var RST_BLQ_K = 'pilotos_bloques', _rstBlqPide = {};
+function rstBloquesLee(){ try{ return JSON.parse(localStorage.getItem(RST_BLQ_K) || '{}') || {}; }catch(e){ return {}; } }
+function rstBloquesDe(ym){ var c = rstBloquesLee()[ym]; return (c && c.m) || {}; }
+function rstPideBloques(ym, faltan){
+  var firma = faltan.map(function(x){ return x.k; }).sort().join(','), c = rstBloquesLee()[ym], tk = '';
+  if((c && c.firma === firma && Date.now() - c.at < 864e5) || _rstBlqPide[ym + firma] > Date.now() - 300000) return;
+  try{ tk = localStorage.getItem('cafi_auth_token') || ''; }catch(e){}
+  if(!tk) return;
+  _rstBlqPide[ym + firma] = Date.now();
+  var lista = faltan.slice(0, 120), bases = [];
+  // Ruta nueva: primero el origen que sirve la página (beta), después el configurado.
+  try{ if(/^https?:/.test(location.origin)) bases.push(location.origin); }catch(e){}
+  try{ var cfg = localStorage.getItem('cafi_backend_url') || 'https://api.pilotos.aero'; if(bases.indexOf(cfg) < 0) bases.push(cfg); }catch(e){}
+  (function prueba(i){
+    if(i >= bases.length) return;
+    fetch(bases[i] + '/api/roster/bloques', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + tk },
+      body: JSON.stringify({ legs: lista.map(function(x){ return { v:x.v, d:x.d, a:x.a, f:x.f }; }) }) })
+    .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    .then(function(j){
+      if(!Array.isArray(j.bloques)) throw 0;
+      var t = rstBloquesLee(), m = {};
+      j.bloques.forEach(function(b){ if(lista[b.i] && b.min > 0) m[lista[b.i].k] = b.min; });
+      t[ym] = { at:Date.now(), firma:firma, m:m };
+      Object.keys(t).sort().slice(0, -15).forEach(function(k){ delete t[k]; });
+      try{ localStorage.setItem(RST_BLQ_K, JSON.stringify(t)); }catch(e){}
+      if(ym === RST.viewYear + '-' + ('0' + (RST.viewMonth+1)).slice(-2)) rstPintaHorasProg(ym);
+    }).catch(function(){ prueba(i + 1); });
+  })(0);
+}
+function rstPintaHorasProg(ym){
+  var v = document.getElementById('rst-s-prog'), r = document.getElementById('rst-pill-real');
+  if(!v || !r) return;
+  var h = RST_HP = window.Bono700 ? Bono700.progMes(RST.entries, ym, rstBloquesDe(ym)) : { min:0, n:0, sin:0, sby:0, ded:0, faltan:[], volados:0 };
+  if(h.faltan.length) rstPideBloques(ym, h.faltan);
+  v.textContent = !h.n ? '0h' : (!window.Bono700 || (h.sin - h.ded) * 2 > h.n) ? '—' : (h.sin ? '≈' : '') + m2h(h.min).trim();
+  var hoy = new Date(), act = hoy.getFullYear() + '-' + ('0' + (hoy.getMonth()+1)).slice(-2);
+  // Un mes que aún no has empezado a volar no tiene horas reales que enseñar.
+  r.style.display = (h.volados || ym < act) ? '' : 'none';
+}
+// En window: este bloque es un closure y el onclick de la pastilla no llega a él.
+window.rstHorasNota = function(cual){
+  var en = window.pilotosLang === 'en', h = RST_HP, t;
+  if(cual === 'real') t = en ? 'Actual block hours, from eCrews. Flights not flown yet count at their planned time.'
+                             : 'Bloque real, según eCrews. Los vuelos que aún no has hecho cuentan con su hora prevista.';
+  else if(!h.sin) t = en ? 'Scheduled block hours of all your flights this month.' : 'Bloque programado de todos tus vuelos del mes.';
+  else {
+    var pq = h.sby === h.sin ? (en ? 'assigned from standby, eCrews never sends it.' : 'te sacaron de guardia y eCrews no la manda.')
+           : (en ? 'import the month before flying it to keep them.' : 'importa el mes antes de volarlo para guardarlas.')
+             + (h.sby ? (en ? ' ' + h.sby + ' were from standby.' : ' ' + h.sby + ' son de guardia.') : '');
+    var q = h.sin - h.ded;
+    t = (en ? h.sin + ' of ' + h.n + ' flights have no scheduled time: ' : h.sin + ' de ' + h.n + ' vuelos sin hora programada: ') + pq
+      + (h.ded ? (en ? ' ' + h.ded + ' worked out from the same flight or route on other rosters (approximate).'
+                     : ' ' + h.ded + (h.ded === 1 ? ' deducida' : ' deducidas') + ' del mismo vuelo o ruta en otros rosters (orientativo).') : '')
+      + (!q || q*2 > h.n ? '' : h.ded ? (en ? ' For the other ' + q + ', the estimated or actual time.' : ' En ' + (q === 1 ? 'la otra' : 'las otras ' + q) + ' cuenta la estimada o la real.')
+         : en ? ' Their estimated or actual time is used.' : ' Ahí cuenta la estimada o la real.');
+  }
+  if(typeof showToast === 'function') showToast(t);
+};
 // ── Event delegation for leg time inputs (replaces inline oninput) ──
 (function(){
   document.addEventListener('input', function(ev){
@@ -63481,8 +63551,8 @@ function dscPintaChip(){
                 { n: n, c: R.cupo, t: R.temporada.etiqueta, r: dscFechaCorta(R.temporada.hasta) });
   el.setAttribute('title', rot); el.setAttribute('aria-label', rot);
   if (!vieja){
-    // Justo detrás de «Horas prog.», que es la primera pastilla fija.
-    var primera = row.firstElementChild;
+    // Detrás de las horas: programadas y reales van juntas (#CW56J).
+    var primera = document.getElementById('rst-pill-real') || row.firstElementChild;
     if (primera && primera.nextSibling) row.insertBefore(el, primera.nextSibling); else row.appendChild(el);
   }
 }
@@ -64965,8 +65035,11 @@ function rstatsCambiosHTML(cache, meses){
       <div style="display:flex;align-items:center;gap:10px">
         <div style="overflow-x:auto;overflow-y:hidden;padding-bottom:4px;flex:1;min-width:0">
           <div id="rst-pills-row" style="display:inline-flex;gap:8px;width:max-content">
-            <div class="stat-pill" style="border-color:rgba(45,212,191,.32);box-shadow:0 0 16px rgba(20,184,166,.18) !important">
-              <div class="sp-label">Horas prog.</div><div class="sp-val v" id="rst-s-hours">0h</div>
+            <div class="stat-pill" id="rst-pill-prog" role="button" tabindex="0" onclick="rstHorasNota('prog')" style="cursor:pointer;border-color:rgba(45,212,191,.32);box-shadow:0 0 16px rgba(20,184,166,.18) !important">
+              <div class="sp-label">Horas prog.</div><div class="sp-val v" id="rst-s-prog">0h</div>
+            </div>
+            <div class="stat-pill" id="rst-pill-real" role="button" tabindex="0" onclick="rstHorasNota('real')" style="cursor:pointer;border-color:rgba(34,211,238,.30);box-shadow:0 0 16px rgba(34,211,238,.12) !important">
+              <div class="sp-label">Horas reales</div><div class="sp-val c" id="rst-s-hours">0h</div>
             </div>
             <div class="stat-pill" style="border-color:rgba(34,211,238,.30);box-shadow:0 0 16px rgba(34,211,238,.12) !important">
               <div class="sp-label">Duty hours</div><div class="sp-val c" id="rst-s-duty">0h</div>
