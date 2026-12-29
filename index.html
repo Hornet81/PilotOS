@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1415">
+  <meta name="version" content="Estable.1416">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1415","builtAt":"2026-12-29T11:56:09Z","commit":"14c0b639","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1416","builtAt":"2026-12-29T12:31:03Z","commit":"8c8ff982","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -14989,8 +14989,9 @@ html.day #scr-oes .ot-act-item,html.day #scr-oes .ot-dg-panel{background:#0d1530
         <label class="pc-switch"><input type="checkbox" id="pc_bono_prod"><span class="pc-slider"></span></label>
       </div>
       <div id="pc_bono_wrap" style="margin-top:8px;display:none">
-        <label class="pc-field-label">Horas de vuelo anuales (bloque)</label>
-        <input class="fi" type="number" id="pc_bono_horas" value="0" step="0.5" min="0" placeholder="Horas de vuelo acumuladas en el año" oninput="pcUpdateBonoTarget()">
+        <label class="pc-field-label">Horas computables del año anterior</label>
+        <input class="fi" type="number" id="pc_bono_horas" value="0" step="0.5" min="0" placeholder="Horas computables del año anterior" oninput="pcBonoMano()">
+        <div id="pc_bono_auto" class="pc-hint" translate="no"></div>
         <div id="pc_bono_meses_wrap" style="display:none;margin-top:10px">
           <label class="pc-field-label">Meses del año con reducción</label>
           <input class="fi" type="number" id="pc_bono_meses" value="12" step="1" min="0" max="12" oninput="pcUpdateBonoTarget()">
@@ -22674,6 +22675,7 @@ function pcAutoConceptos(mesAct, silencioso) {
     try { pcUpdateBonoTarget(); } catch(e){}
     puesto.push('el bono de productividad');
   }
+  if (bonoEl && c.bono) { try { pcBonoAuto(c.nomina); } catch(e){ console.warn('[bono]', e); } }
   if ((puesto.length || quitado.length) && !silencioso) {
     var mes = pcAuditMonthLabel(c.nomina);
     var txt = puesto.length
@@ -22686,8 +22688,88 @@ function pcAutoConceptos(mesAct, silencioso) {
 }
 try { window.pcAutoConceptos = pcAutoConceptos; window.pcConceptosDelMes = pcConceptosDelMes; } catch(e){}
 
+/* ── El bono se rellena solo ─────────────────────────────────────────────────
+   Las horas salen de `Bono700` (js/bono700.js), que es también lo que enseña
+   Estadísticas › Vuelo: una sola cuenta para las dos pantallas. Orden:
+     1. lo que el piloto teclee, que no se pisa nunca;
+     2. la nómina que lo paga, si está subida;
+     3. el roster del año anterior. */
+var PC_BONO_AUTO = null, PC_BONO_MANO = null;
+function pcBonoCalc(y){
+  var e = document.getElementById('pc_esp'), esp = (pcManualLoad() || {}).esp || pcEspDelPerfil() || (e ? e.value : '');
+  try { var pf = ppLoad(), v = pf && pf.fields && pf.fields.especialidad; if (v && v.value) esp = ppEspToValue(v.value) || esp; } catch(x){}
+  var ent = (typeof RST !== 'undefined' && Array.isArray(RST.entries) && RST.entries.length) ? RST.entries : pcRosterEntries();
+  var pat = (typeof PC_STATE !== 'undefined' && PC_STATE.pat) || 'libre', m = pcManualLoad() || {}, form = m.red ? (m.redPct || 0) : 0;
+  try { form = pcReduInfo().pct || form; } catch(x){}
+  var f = Bono700.factorJornada(y, function(ym){ var r = pcTrimReduccion(ym, ent, pat, form); return r.meses.length ? r.meses[2].pct : 0; });
+  var n = new Date(), hoy = n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0') + '-' + String(n.getDate()).padStart(2,'0');
+  return Bono700.calc({ y:y, entries:ent, hoy:hoy, factor:f, esp:esp });
+}
+/* Las nocturnas de cada mes las cuenta el servidor. Se piden de una en una, sólo
+   las que faltan (y la del mes en curso), y sólo valen si las midió del ROSTER. */
+async function pcBonoNocturnas(c, sigue){
+  var tk = lsGet('cafi_auth_token',''), n = 0; if (!tk) return 0;
+  var yaMes = c.hoy.slice(0,7), pide = c.sinNoc.slice();
+  if (+c.hoy.slice(0,4) === c.y && pide.indexOf(yaMes) < 0 && c.meses[+yaMes.slice(5)-1].blo) pide.push(yaMes);
+  for (var i = 0; i < pide.length; i++){
+    if (sigue && !sigue()) break;
+    try { var d = await pcPaycheckFetch(pide[i], 'roster', tk);
+      if (d && d.source === 'roster' && d.night_hours != null){ Bono700.ponNocturnas(pide[i], Math.round(d.night_hours * 60)); n++; } } catch(e){ break; }
+  }
+  return n;
+}
+/* Primero baja y luego sube: subir desde un aparato atrasado pisaría la nómina
+   que se acaba de leer en otro. */
+function pcBonoNube(){ try { return ppCloudPull().then(function(){ return ppCloudPush(); }); } catch(e){ return Promise.resolve(false); } }
+function pcBonoPinta(){
+  var el = document.getElementById('pc_bono_auto'); if (!el) return;
+  var L = function(es, en){ return window.pilotosLang === 'en' ? en : es; }, A = PC_BONO_AUTO;
+  if (!A){ el.textContent = ''; return; }
+  var c = A.c;
+  if (A.nomina && A.on == null){ el.textContent = L('Horas de tu nómina: el exceso que te pagaron más el umbral.', 'Hours from your payslip: the excess you were paid plus the threshold.'); return; }
+  if (!c.min){ el.textContent = L('No hay roster de ' + c.y + ' importado: escribe las horas a mano.', 'No ' + c.y + ' roster imported: enter the hours by hand.'); return; }
+  if (!A.on){ el.innerHTML = L('Escrito a mano. ', 'Typed in. ') + '<button type="button" class="pc-trimadj" onclick="pcBonoVuelve()">' + L('Volver al automático (', 'Back to automatic (') + Bono700.hh(c.min) + ' h)</button>'; return; }
+  var av = [];
+  if (c.faltan.length) av.push(L('faltan ' + c.faltan.length + ' mes(es) por importar', c.faltan.length + ' month(s) not imported'));
+  if (c.est) av.push(Bono700.hh(c.est) + L(' h estimadas con la hora real', ' h estimated from actual times'));
+  if (c.sinNoc.length) av.push(L('sin las nocturnas de ' + c.sinNoc.length + ' mes(es)', 'night hours missing for ' + c.sinNoc.length + ' month(s)'));
+  el.innerHTML = '<b>' + Bono700.hh(c.min) + ' h</b> ' + L('detectadas de tu roster ' + c.y, 'detected from your ' + c.y + ' roster')
+    + (av.length ? '<br><b>' + L('Importe aproximado: ', 'Approximate amount: ') + '</b>' + av.join(' · ') + '.' : '');
+}
+function pcBonoPon(c){
+  var h = document.getElementById('pc_bono_horas'); if (!h) return;
+  PC_BONO_AUTO = { c:c, on:!!c.min };
+  if (c.min) h.value = (c.min / 60).toFixed(2); else if (h.dataset.auto) h.value = '0';
+  h.dataset.auto = '1';
+  pcUpdateBonoTarget(); pcBonoPinta();
+}
+function pcBonoAuto(nomina){
+  if (!window.Bono700) return;
+  var y = +String(nomina).slice(0,4) - 1, h = document.getElementById('pc_bono_horas'); if (!h) return;
+  if (PC_BONO_MANO === y) return;
+  var c = pcBonoCalc(y), a = Bono700.lee().anos[y];
+  if (a && a.src === 'nomina' && a.ex){
+    PC_BONO_AUTO = null; h.value = ((c.target + a.ex) / 60).toFixed(2); h.dataset.auto = '1';
+    PC_BONO_AUTO = { c:Object.assign({}, c, { min:c.target + a.ex }), on:true, nomina:true };
+    pcUpdateBonoTarget(); PC_BONO_AUTO.on = null; pcBonoPinta(); PC_BONO_AUTO.on = true; return;
+  }
+  // Unas horas puestas a mano —o de una nómina de antes— no se pisan.
+  if (parseFloat(h.value) > 0 && !h.dataset.auto){ PC_BONO_AUTO = { c:c, on:false }; pcBonoPinta(); return; }
+  pcBonoPon(c);
+  if (c.sinNoc.length) pcBonoNocturnas(c).then(function(n){ if (n && PC_BONO_AUTO && PC_BONO_AUTO.on && PC_BONO_AUTO.c.y === y && !PC_BONO_AUTO.nomina) pcBonoPon(pcBonoCalc(y)); });
+}
+function pcBonoMano(){
+  var h = document.getElementById('pc_bono_horas'); if (h) delete h.dataset.auto;
+  if (PC_BONO_AUTO){ PC_BONO_AUTO.on = false; PC_BONO_AUTO.nomina = false; PC_BONO_MANO = PC_BONO_AUTO.c.y; }
+  pcUpdateBonoTarget(); pcBonoPinta();
+}
+function pcBonoVuelve(){ PC_BONO_MANO = null; if (PC_BONO_AUTO) pcBonoPon(pcBonoCalc(PC_BONO_AUTO.c.y)); }
+try { window.pcBonoCalc = pcBonoCalc; window.pcBonoNube = pcBonoNube; window.pcBonoMano = pcBonoMano; window.pcBonoVuelve = pcBonoVuelve; window.pcBonoAuto = pcBonoAuto; } catch(e){}
+
 // ── Target del bono según reducción (700 h ajustado por % y meses) ──
 function pcBonoTarget() {
+  // Con las horas puestas por el roster, el umbral es el del MISMO cálculo.
+  if (PC_BONO_AUTO && PC_BONO_AUTO.on) return PC_BONO_AUTO.c.target / 60;
   var r = pcReduInfo();
   var base = 700;
   if (!r.on) return base;
@@ -22705,7 +22787,9 @@ function pcUpdateBonoTarget() {
   if (!hint) return;
   var target = pcBonoTarget();
   var targetTxt = target.toLocaleString('es-ES', { maximumFractionDigits: 1 });
-  if (r.on) {
+  if (PC_BONO_AUTO && PC_BONO_AUTO.on && target !== 700) {
+    hint.textContent = 'Target reducido: ' + targetTxt + ' h. Bono = (horas anuales − target) × tarifa.';
+  } else if (r.on) {
     hint.textContent = 'Target reducido: ' + targetTxt + ' h (700 × jornada ' + (100 - r.pct) + '%). Bono = (horas anuales − target) × tarifa.';
   } else {
     hint.textContent = 'Target: 700 h · Bono = (horas anuales − target) × tarifa · CPT 49,11 €/h · FO 17,80 €/h';
@@ -25629,6 +25713,8 @@ function ppConfirm(){
      trimestral para prorratearse cuando hay un ascenso a mitad de trimestre — sin
      preguntarle nada a nadie. Ver pcNivelEnMes(). */
   try { pcNivelHistApunta(PP_PENDING); } catch(e){}
+  // Y las horas que pagó, que son las que cuentan para el bono anual.
+  try { if (window.Bono700) Bono700.apuntaNomina(PP_PENDING, !!pcEsNominaAtrasos(PP_PENDING)); } catch(e){}
   ppApplyToForm(p);
   ppApplyLockUI(p);
   ppUpdateBanner();
@@ -25780,7 +25866,11 @@ function ppCloudPush(){
   try {
     cuerpo = { pay: ppSinCuenta({
       payProfile: JSON.parse(lsGet(PP_KEY, 'null') || 'null'),
-      manual:     JSON.parse(lsGet(PC_MANUAL_KEY, 'null') || 'null'),
+      /* El histórico del bono viaja DENTRO de `manual`: una pieza nueva al lado
+         la tiraría un servidor que no la conoce. Al bajar se fusiona, no pisa. */
+      manual:     (function(){ var m = JSON.parse(lsGet(PC_MANUAL_KEY, 'null') || 'null');
+                    try { if (window.Bono700) m = Object.assign({}, m || {}, { bono: Bono700.paraNube() }); } catch(e){}
+                    return m; })(),
       payslip:    JSON.parse(lsGet('pilotos_payslip_last', 'null') || 'null'),
     }) };
   } catch(e){ return Promise.resolve(false); }
@@ -25814,11 +25904,14 @@ function ppCloudPull(){
       .then(function(j){
         var rem = j && j.pay;
         if (!rem || !rem.updatedAt) return false;
+        /* El bono se FUSIONA siempre, también cuando lo local es más nuevo: cada
+           aparato ha podido ver horas programadas que el otro no. */
+        try { if (rem.manual && rem.manual.bono){ if (window.Bono700) Bono700.fusiona(rem.manual.bono); delete rem.manual.bono; } } catch(e){}
         // Lo local manda si es igual o más nuevo: no se pisa lo que se acaba de tocar.
         var mio = lsGet(PP_SYNC_AT, '');
         if (mio && mio >= rem.updatedAt) return false;
         if (rem.payProfile) lsSet(PP_KEY, JSON.stringify(rem.payProfile));
-        if (rem.manual)     lsSet(PC_MANUAL_KEY, JSON.stringify(rem.manual));
+        if (rem.manual && Object.keys(rem.manual).length) lsSet(PC_MANUAL_KEY, JSON.stringify(rem.manual));
         if (rem.payslip)    lsSet('pilotos_payslip_last', JSON.stringify(rem.payslip));
         lsSet(PP_SYNC_AT, rem.updatedAt);
         // Repintar con lo que acaba de bajar: el candado se aplica aquí también, que
@@ -48905,7 +48998,8 @@ window.RST = RST;    // exponer globalmente para módulos externos (patrón fijo
 // ── Persist ──
 function rstSave(){
   try{ _rstReconcileSched(); }catch(e){}   // bloquea la scheduled antes de persistir
-  /* La programada de cada tramo se guarda ANTES de que eCrews la cambie por la real. */
+  /* La programada de cada tramo se guarda ANTES de que eCrews la cambie por la
+     real al volarlo: el bono (Art. 15.15) se paga sobre ella. Ver bono700.js. */
   try{ if(window.Bono700) Bono700.apunta(RST.entries); }catch(e){}
   try { localStorage.setItem('pilotOS_roster', JSON.stringify(RST.entries)); localStorage.removeItem('pilotOS_roster_cleared'); } catch(e){}
   // Avisar a quien dependa del roster: SkyView/BRIEF se monta UNA sola vez y necesita
@@ -64235,7 +64329,7 @@ function rstatsRender(){
   statsProTab(ta); statsProTab(tv);
   if (RSTATS.tab !== 'mes' && !statsPro()) {
     host.innerHTML = RSTATS.tab === 'vue'
-      ? statsProCard('Vuelo · Pro', 'Tu productividad mes a mes, despegues y aterrizajes como PF, noches fuera por destino, radiación cósmica estimada y tus récords del año son estadísticas avanzadas de Pro.')
+      ? statsProCard('Vuelo · Pro', 'Tu bono de las 700 h y su histórico, tu productividad mes a mes, despegues y aterrizajes como PF, noches fuera por destino, radiación cósmica estimada y tus récords del año son estadísticas avanzadas de Pro.')
       : statsProCard('Tu año · Pro', 'Guardias y su % de activación, fines de semana trabajados, noches fuera, días libres ganados frente a asignados y cambios de programación del año son estadísticas avanzadas de Pro.');
     return;
   }
@@ -64598,6 +64692,8 @@ async function rstatsRenderVuelo(host, tk){
       acc += ((rtC.porMes || {})[m] || {}).km || 0;
       kmMes.push({ m: m, km: acc });
     });
+    /* El bono de las 700 h, lo primero. Un fallo suyo no puede llevarse la pestaña. */
+    try { if (window.Bono700) h += rstatsBonoHTML(y); } catch(e){ console.warn('[rstats] bono', e); }
     h += RstViz.vueloHTML({
       y: y, meses: meses, porMes: porMes, ld: ld, rt: rt, hoy: hasta,
       rtCarrera: rtC, desdeCarrera: mesesTodo[0] || '', kmMes: kmMes,
@@ -64612,6 +64708,34 @@ async function rstatsRenderVuelo(host, tk){
   if (tk !== RSTATS.tk) return;
   host.innerHTML = h;
   try { if (window.RstViz && RstViz.monta) RstViz.monta(host); } catch(e){}
+  try { if (window.Bono700){ Bono700.monta(host); rstatsBonoCompleta(y, tk); } } catch(e){ console.warn('[rstats] bono', e); }
+}
+function rstatsBonoHTML(y){
+  try { var ps = JSON.parse(lsGet('pilotos_payslip_last', 'null') || 'null'); if (ps) Bono700.apuntaNomina(ps, !!pcEsNominaAtrasos(ps)); } catch(e){}
+  var vivos = rstatsAnos().map(function(a){ return pcBonoCalc(+a); }).filter(function(c){ return c.hoy.slice(0,4) >= String(c.y); });
+  vivos.forEach(function(c){ Bono700.cierra(c); });
+  return Bono700.html(pcBonoCalc(+y), vivos);
+}
+/* Lo que vive en el servidor: las nocturnas de cada mes y su programación
+   inicial sellada. Va después de pintar —la tarjeta no espera a la red— y una vez
+   por año y sesión. */
+var RSTATS_BONO = {};
+async function rstatsBonoCompleta(y, tk){
+  if (RSTATS_BONO[y]) return; RSTATS_BONO[y] = 1;
+  var sigue = function(){ return tk === RSTATS.tk; }, c = pcBonoCalc(+y);
+  var n = await pcBonoNocturnas(c, sigue);
+  if (!sigue()){ RSTATS_BONO[y] = 0; return; }
+  if (n && JSON.stringify(pcBonoCalc(+y).meses) !== JSON.stringify(c.meses)){ pcBonoNube(); rstatsRender(); tk = RSTATS.tk; }
+  var b = pcBasePerfil(), k = 0;
+  for (var i = 0; i < c.meses.length; i++){
+    var m = c.meses[i]; if (!m.hay || m.ini != null) continue;
+    if (tk !== RSTATS.tk){ RSTATS_BONO[y] = 0; return; }
+    var r = null;
+    try { r = await rcambFetch('/api/roster/cambios/simular', { method:'POST', body: JSON.stringify({ month:m.ym, entries:rstatsEnt(m.ym + '-01', m.ym + '-31'), base:b }) }); } catch(e){}
+    var v0 = r && r.disponible && r.ctx && r.ctx.v0entries;
+    if (v0 && v0.length){ Bono700.ponInicial(m.ym, RstStats.medidas(v0, m.ym, 'programada').bloqueMin); k++; }
+  }
+  if (k && tk === RSTATS.tk) Bono700.repintaMeses(pcBonoCalc(+y));
 }
 
 async function rstatsCambiosAno(y, meses, tk){

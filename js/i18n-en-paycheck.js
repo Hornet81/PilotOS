@@ -544,6 +544,8 @@
     "Horas de vuelo (diurnas)": "Flight hours (daytime)",
     "Flexiworking": "Flexiworking",
     "{0} cambios": "{0} changes",
+    "Horas computables del año anterior": "Counted hours for the previous year",
+    "Target reducido: {0} h. Bono = (horas anuales − target) × tarifa.": "Reduced target: {0} h. Bonus = (annual hours − target) × rate.",
     "Horas de vuelo acumuladas en el año": "Flight hours year to date",
     "Horas de vuelo anuales (bloque)": "Annual flight hours (block)",
     "Horas de vuelo del mes (bloque total)": "Month flight hours (total block)",
