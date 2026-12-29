@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1408">
+  <meta name="version" content="Estable.1409">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1408","builtAt":"2026-12-28T21:34:42Z","commit":"3e747c6","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1409","builtAt":"2026-12-29T06:06:56Z","commit":"91eb4e7","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -2214,7 +2214,11 @@ body:has(#pp-modal.on) #br-fab{display:none!important}
   transform:translateY(-100%);
   transition:transform .2s cubic-bezier(.32,1,.6,1);
 }
-#ptr-indicator.ptr-visible{ transform:translateY(0); }
+#ptr-indicator.ptr-visible,#ptr-indicator.ptr-ready,#ptr-indicator.ptr-loading{ transform:translateY(0); }
+/* Dentro del Market Deck, que va a pantalla completa por encima (z 9995) */
+#ptr-indicator.ptr-deck{ z-index:9996; }
+#ptr-indicator.ptr-hecho #ptr-spinner,#ptr-indicator.ptr-hecho #ptr-arrow{ display:none; }
+#ptr-indicator.ptr-hecho #ptr-label{ color:#F8FAFC; }
 #ptr-indicator-inner{
   margin-top:max(env(safe-area-inset-top,0px),8px);
   background:rgba(13,20,40,.92);
@@ -70424,6 +70428,8 @@ function laShareWrapped() {
   var _ptrDeltaY    = 0;
   var _ptrLoading   = false;
   var _ptrScrollEl  = null;
+  var _ptrDeck      = false;  // el gesto empezó dentro del Market Deck
+  var _ptrStartX    = 0;
 
   var ind   = document.getElementById('ptr-indicator');
   var label = document.getElementById('ptr-label');
@@ -70462,6 +70468,14 @@ function laShareWrapped() {
 
   // Map screen key → refresh function
   function ptrRefresh(){
+    if(_ptrDeck){
+      return window.pilotosMercados.refresca().then(function(ok){
+        // El toast queda debajo del Deck: se dice en la propia pastilla.
+        ind.classList.add('ptr-hecho');
+        label.textContent = ok ? '✓ Finanzas al día' : 'Sin conexión · datos guardados';
+        return new Promise(function(r){ setTimeout(r, 1300); });
+      });
+    }
     var key = (typeof curScreen !== 'undefined') ? curScreen : 'home';
     if(key === 'logbook'){
       if(typeof ldManualPull === 'function') return ldManualPull();
@@ -70487,7 +70501,8 @@ function laShareWrapped() {
   }
 
   function ptrSetState(state){
-    ind.classList.remove('ptr-visible','ptr-ready','ptr-loading');
+    ind.classList.remove('ptr-visible','ptr-ready','ptr-loading','ptr-hecho');
+    ind.classList.toggle('ptr-deck', _ptrDeck);
     if(state) ind.classList.add(state);
     if(state === 'ptr-visible') label.textContent = 'Arrastra para actualizar';
     if(state === 'ptr-ready')   label.textContent = 'Suelta para actualizar';
@@ -70521,13 +70536,17 @@ function laShareWrapped() {
        no pedir un refresco. */
     if(window.dhEditando && window.dhEditando()) return;
     /* Dentro del Market Deck (js/mercados.js), que rueda por su cuenta encima del
-       Home: tirar hacia abajo ahí no puede recargar el Home de debajo. */
-    if(e.target && e.target.closest && e.target.closest('#merc-ov')) return;
-    _ptrScrollEl = getScrollEl();
+       Home: tirar hacia abajo ahí refresca las FINANZAS, nunca el Home de debajo. */
+    var ovM = e.target && e.target.closest && e.target.closest('#merc-ov');
+    if(ovM && (!(window.pilotosMercados && window.pilotosMercados.admiteTirar && window.pilotosMercados.admiteTirar()) ||
+               e.target.closest('input,select,textarea'))) return;
+    _ptrDeck = !!ovM;
+    _ptrScrollEl = ovM || getScrollEl();
     var st = _ptrScrollEl ? _ptrScrollEl.scrollTop : window.scrollY;
     if(st > 2) return; // only activate at very top
     _ptrActive = true;
     _ptrStartY = e.touches[0].clientY;
+    _ptrStartX = e.touches[0].clientX;
     _ptrDeltaY = 0;
   }, {passive: true});
 
@@ -70537,6 +70556,9 @@ function laShareWrapped() {
     if(window.dhEditando && window.dhEditando()){ _ptrActive = false; ptrSetState(null); return; }
     var delta = e.touches[0].clientY - _ptrStartY;
     if(delta <= 0){ _ptrActive = false; ptrSetState(null); return; }
+
+    /* En el Deck se recorre la gráfica y se desplazan las pestañas de lado. */
+    if(_ptrDeck && _ptrDeltaY < 12 && Math.abs(e.touches[0].clientX - _ptrStartX) > delta){ _ptrActive = false; ptrSetState(null); return; }
 
     // Check scroll position again — abort if user scrolled up
     var st = _ptrScrollEl ? _ptrScrollEl.scrollTop : window.scrollY;

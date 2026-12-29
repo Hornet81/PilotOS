@@ -135,6 +135,8 @@
     'App funcionando offline': 'App working offline',
     'Arrastra para actualizar': 'Pull to refresh',
     'Suelta para actualizar': 'Release to refresh',
+    '✓ Finanzas al día': '✓ Finance up to date',
+    'Sin conexión · datos guardados': 'Offline · saved data',
 
     // ── Home: filtros y tarjetas ──
     'Sin datos del mes': 'No data this month',

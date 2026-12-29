@@ -278,6 +278,15 @@
   }
   function cierra() { var ov = document.getElementById('merc-ov'); if (ov) ov.remove(); pintaChip(); }
 
+  /* Tirar hacia abajo dentro del Deck (el gesto vive en index.html, el mismo de
+     toda la app): valores, jet fuel de IATA y la lista de la cuenta, todo a la vez. */
+  function refresca() {
+    return Promise.all([actualiza(true), FIN() ? FIN().actualiza(true, true) : true, sincroniza(true)]).then(function (r) {
+      return !!(r[0] && r[1] !== false);
+    });
+  }
+  function admiteTirar() { return abierto() && V.vista === 'deck'; }
+
   function repinta() { fijaTema();
     var b = document.getElementById('merc-body'); if (!b) return;
     if (V.vista === 'buscar') b.innerHTML = htmlBuscar();
@@ -669,5 +678,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicio); else inicio();
 
-  root.pilotosMercados = { abierto: abierto, abre: abre, cierra: cierra, actualiza: actualiza, estado: estado, pintaChip: pintaChip, sincroniza: sincroniza, _V: V };
+  root.pilotosMercados = { abierto: abierto, abre: abre, cierra: cierra, actualiza: actualiza, refresca: refresca, admiteTirar: admiteTirar, estado: estado, pintaChip: pintaChip, sincroniza: sincroniza, _V: V };
 })(typeof window !== 'undefined' ? window : this);

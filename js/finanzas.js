@@ -18,7 +18,7 @@
 (function (root) {
   'use strict';
   var KC = 'pilotos_jet_cache', KR = 'pilotos_jet_region';
-  var REFRESCO_MS = 30 * 60 * 1000;
+  var REFRESCO_MS = 5 * 60 * 1000;
   var GAL_L = 3.78541, BBL_L = 158.987, DENS = 0.8;   // kg/L de jet A-1 (la misma que las estadísticas de combustible)
   var REG = [
     ['europa', 'Europa y CIS', 'Europe & CIS', 'EU'],
@@ -49,7 +49,7 @@
   function regCorto(k) { for (var i = 0; i < REG.length; i++) if (REG[i][0] === k) return REG[i][3]; return k; }
 
   /* ── datos ── */
-  var D = lee(KC, null), _at = D && D._at || 0, _pidiendo = null, _error = false;
+  var D = lee(KC, null), _at = D && D._at || 0, _pidiendo = null, _error = false, _otra = 0;
   function origenes() {
     var o = [];
     try { o.push(location.origin); } catch (e) {}
@@ -72,10 +72,13 @@
     }
     return prueba();
   }
-  function actualiza(forzar) {
+  /* yaMismo (tirar para refrescar): el servidor mira IATA en ese momento. Si la
+     lectura tarda, contesta con lo guardado y `leyendo`, y aquí se vuelve a pedir. */
+  function actualiza(forzar, yaMismo) {
     if (!forzar && D && Date.now() - _at < REFRESCO_MS) return Promise.resolve(false);
     if (_pidiendo) return _pidiendo;
-    _pidiendo = pide('/api/finanzas/jet').then(function (j) {
+    _pidiendo = pide('/api/finanzas/jet' + (yaMismo ? '?fresh=1' : '')).then(function (j) {
+      if (j.leyendo && _otra < 6) { _otra++; setTimeout(function () { actualiza(true); }, 12000); } else _otra = 0;
       _error = false; _at = Date.now(); j._at = _at; D = j; guarda(KC, j); return true;
     }, function () { _error = true; return false; }).then(function (r) { _pidiendo = null; avisa(); return r; });
     return _pidiendo;
