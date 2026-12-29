@@ -206,20 +206,37 @@
     out.anual = anualFijo(inp.tablas, esp, nivel);
 
     // Desde cuándo está en el nivel actual.
-    var fNivel = parse(inp.fechaNivel) || cont;
+    /* Sin fecha (ni del piloto ni de sus nóminas) NO vale la del contrato salvo en el
+       nivel de entrada: un copiloto de dic-2018 en nivel 2 no lleva 8 años en el 2.
+       Se suman las permanencias por TIEMPO desde el 6 (1 + 2 + 2 + 2 → dic-2025). Si la
+       cuenta no le lleva hasta su nivel (subió antes, o es comandante, cuyo contrato
+       pudo ser de copiloto) no se sabe: se pide la fecha y no se afirma nada. */
+    var ord = ORDEN[esp], i0 = ord.indexOf(nivel);
+    var fNivel = parse(inp.fechaNivel), fuenteN = fNivel ? (inp.fechaNivelFuente || 'piloto') : 'contrato';
+    if (!fNivel && cont) {
+      if (esp === 'cop') {
+        var anosAntes = 0;
+        for (var k = 0; k < i0; k++) anosAntes += tabla[ord[k]].anos;
+        fNivel = sumaMeses(cont, anosAntes * 12);
+        if (i0 > 0) fuenteN = 'estimada';
+        if (i0 > 0 && fNivel > now) fNivel = null;
+      }
+      if (!fNivel) fuenteN = 'desconocida';
+    }
     out.fechaNivel = fNivel ? iso(fNivel) : null;
-    out.fechaNivelFuente = inp.fechaNivel ? (inp.fechaNivelFuente || 'piloto') : 'contrato';
+    out.fechaNivelFuente = fuenteN;
 
     var hfAhora = out.hf.total, ritmo = out.hf.ritmoMes || 0;
     var hfEn = function (d) { return hfAhora + ritmo * Math.max(0, mesesEntre(now, d)); };
 
     // Escalera: del nivel actual al último, cada peldaño con su fecha estimada.
-    var ord = ORDEN[esp], i0 = ord.indexOf(nivel), escalera = [], desde = fNivel;
+    var escalera = [], desde = fNivel;
     for (var i = i0; i < ord.length; i++) {
       var n = ord[i], p = tabla[n];
       var step = { nivel: n, desde: desde ? iso(desde) : null, anual: anualFijo(inp.tablas, esp, n), actual: i === i0 };
       escalera.push(step);
-      if (!p || !desde || i === ord.length - 1) { step.indefinida = !p; break; }
+      if (!p || i === ord.length - 1) { step.indefinida = !p; break; }
+      if (!desde) { step.req = p; continue; }
       var fT = sumaMeses(desde, p.anos * 12), fH = null, via = 'tiempo';
       if (p.hf) {
         var base = desde < now ? now : desde, hfBase = hfEn(base);
@@ -453,7 +470,7 @@
           '<option value="">—</option>' + nivs.map(function (n) { return '<option value="' + n + '"' + (n === d.nivel ? ' selected' : '') + '>' + n + '</option>'; }).join('') +
         '</select></div></div>' +
       '<div class="c-f"><div><b>' + L('Desde cuándo en este nivel', 'In this level since') + '</b><span>' +
-        (d.fechaNivelFuente === 'nominas' ? L('Deducido de tus nóminas (al mes). Corrígelo si no es.', 'Taken from your payslips (to the month). Correct it if wrong.') : L('Vacío = desde el contrato', 'Empty = since the contract')) + '</span></div>' +
+        (d.fechaNivelFuente === 'nominas' ? L('Deducido de tus nóminas (al mes). Corrígelo si no es.', 'Taken from your payslips (to the month). Correct it if wrong.') : L('Vacío = estimado desde tu contrato. Ponla si la sabes.', 'Empty = estimated from your contract. Set it if you know it.')) + '</span></div>' +
         '<input class="c-in" type="date" value="' + esc(d.fechaNivelFuente === 'piloto' ? d.fechaNivel : '') + '" placeholder="' + esc(d.fechaNivel) + '" onchange="careerGuarda(\'fechaNivel\',this.value)"></div>' +
       '<div class="c-f"><div><b>' + L('Horas factorizadas al entrar', 'Factored hours on joining') + '</b><span>' + L('Opcional · las que usó Vueling para tu nivel de entrada', 'Optional · the ones Vueling used for your entry level') + '</span></div>' +
         '<input class="c-in" type="number" inputmode="numeric" min="0" step="1" value="' + esc(d.hfIngreso != null ? d.hfIngreso : '') + '" placeholder="' + L('del logbook', 'from logbook') + '" onchange="careerGuarda(\'hfIngreso\',this.value)"></div>' +
@@ -489,20 +506,20 @@
       var tit = st.cumplido ? L('Ya cumples la permanencia', 'You already meet the time-in-level') : faltaTxt(st.salida).replace(/^en /, '').replace(/^in /, '');
       h += '<div class="cc"><div class="c-eye">' + L('Próximo nivel', 'Next level') + ' · ' + esc(r.nivel) + ' → ' + esc(sig.nivel) + '</div>' +
         '<div class="c-next" style="margin-top:10px">' + aro(prog, Math.round(prog * 100) + '%', L('hecho', 'done')) +
-        '<div style="min-width:0"><div class="c-date">' + (st.cumplido ? esc(tit) : fMes(st.salida)) + '</div>' +
-        '<div class="c-sub">' + (st.cumplido
+        '<div style="min-width:0"><div class="c-date">' + (!st.salida ? L('Falta un dato', 'One detail missing') : st.cumplido ? esc(tit) : fMes(st.salida)) + '</div>' +
+        '<div class="c-sub">' + (!st.salida ? L('No sé desde cuándo estás en nivel ' + esc(r.nivel) + '. Pon la fecha en «Tus datos» y te calculo el siguiente.', 'I do not know since when you have been in level ' + esc(r.nivel) + '. Set the date in “Your details” and I will work out the next one.') : st.cumplido
             ? L('Por ' + (st.cumplidoPor === 'horas' ? 'horas factorizadas' : 'tiempo') + '. Si tu nómina sigue en nivel ' + esc(r.nivel) + ', revisa las condiciones 2 y 3 de abajo.', 'By ' + (st.cumplidoPor === 'horas' ? 'factored hours' : 'time') + '. If your payslip still says level ' + esc(r.nivel) + ', check conditions 2 and 3 below.')
             : L('Estimado · ' + faltaTxt(st.salida) + (st.via === 'horas' ? ' · por horas' : ' · por tiempo'), 'Estimated · ' + faltaTxt(st.salida) + (st.via === 'horas' ? ' · by hours' : ' · by time'))) + '</div>' +
         (gana > 0 ? '<span class="c-up">+' + eur(gana) + L(' al año', ' a year') + '</span>' : '') + '</div></div>' +
         '<div class="c-bars">' +
-          '<div class="c-bar' + (st.via === 'tiempo' && p.hf ? ' win' : '') + '"><div class="h"><span>' + L('Tiempo en el nivel', 'Time in level') + '</span><b>' + fMes(st.fechaTiempo) + ' · ' + p.anos + (p.anos === 1 ? L(' año', ' yr') : L(' años', ' yrs')) + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progTiempo || 0) * 100) + '%"></div></div></div>' +
+          '<div class="c-bar' + (st.via === 'tiempo' && p.hf ? ' win' : '') + '"><div class="h"><span>' + L('Tiempo en el nivel', 'Time in level') + '</span><b>' + (st.fechaTiempo ? fMes(st.fechaTiempo) + ' · ' : '') + p.anos + (p.anos === 1 ? L(' año', ' yr') : L(' años', ' yrs')) + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progTiempo || 0) * 100) + '%"></div></div></div>' +
           (p.hf ? '<div class="c-or">' + L('— o lo que antes llegue (Art. 4.11) —', '— or whichever comes first (Art. 4.11) —') + '</div>' +
             '<div class="c-bar' + (st.via === 'horas' ? ' win' : '') + '"><div class="h"><span>' + L('Horas factorizadas', 'Factored hours') + '</span><b>' + hh(r.hf.total) + ' / ' + hh(p.hf) + (st.fechaHoras ? ' · ' + fMes(st.fechaHoras) : '') + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progHoras || 0) * 100) + '%"></div></div></div>' : '') +
         '</div>' +
         '<div class="c-src" data-car-tabla="' + (r.transitoria.aplica ? 'III' : 'IV') + '">' + (r.transitoria.aplica
           ? L('<b>Se te aplica la permanencia del III Convenio</b>: tu contrato es anterior a noviembre de 2024.', '<b>The III Agreement time-in-level applies to you</b>: your contract is earlier than November 2024.')
           : L('<b>Se te aplica la permanencia del IV Convenio</b>: tu contrato es de noviembre de 2024 o posterior.', '<b>The IV Agreement time-in-level applies to you</b>: your contract is from November 2024 or later.')) + '</div>' +
-        '<div class="c-src">' + L('Desde el ', 'Since ') + fDia(r.fechaNivel) + (r.fechaNivelFuente === 'contrato' ? L(' (tu contrato)', ' (your contract)') : r.fechaNivelFuente === 'nominas' ? L(' (tus nóminas)', ' (your payslips)') : '') +
+        '<div class="c-src" data-car-desde="' + r.fechaNivelFuente + '">' + (r.fechaNivel ? L('En nivel ' + esc(r.nivel) + ' desde el ', 'In level ' + esc(r.nivel) + ' since ') + fDia(r.fechaNivel) : L('En nivel ' + esc(r.nivel) + ': fecha sin indicar', 'In level ' + esc(r.nivel) + ': date not set')) + (r.fechaNivelFuente === 'estimada' ? L(' (estimado, contando los años de cada nivel desde tu contrato; si no es, corrígelo en «Tus datos»)', ' (estimated, adding the years of each level from your contract; if wrong, correct it in “Your details”)') : r.fechaNivelFuente === 'contrato' ? L(' (tu contrato)', ' (your contract)') : r.fechaNivelFuente === 'nominas' ? L(' (tus nóminas)', ' (your payslips)') : '') +
           (p.hf && !r.hf.ritmoMes ? L(' · sin vuelos recientes en el logbook no puedo proyectar las horas', ' · with no recent logbook flights I cannot project the hours') : '') + '</div></div>';
     }
 
@@ -565,7 +582,7 @@
     if (!sig) { big.textContent = L('Nivel ', 'Level ') + r.nivel; sub.textContent = L('Nivel máximo', 'Top level'); foot.textContent = eur(r.anual); if (bar) bar.style.width = '100%'; return; }
     var prog = Math.max(st.progTiempo || 0, st.progHoras || 0);
     big.textContent = r.nivel + ' → ' + sig.nivel;
-    sub.textContent = st.cumplido ? L('Permanencia cumplida', 'Time-in-level met') : fMes(st.salida) + ' · ' + faltaTxt(st.salida);
+    sub.textContent = !st.salida ? L('Pon desde cuándo estás en el nivel', 'Set since when you are in the level') : st.cumplido ? L('Permanencia cumplida', 'Time-in-level met') : fMes(st.salida) + ' · ' + faltaTxt(st.salida);
     foot.textContent = '+' + eur((sig.anual || 0) - (r.anual || 0)) + L('/año ›', '/yr ›');
     if (bar) bar.style.width = Math.round(prog * 100) + '%';
   }
