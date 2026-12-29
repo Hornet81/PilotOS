@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1410">
+  <meta name="version" content="Estable.1411">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1410","builtAt":"2026-12-29T06:38:53Z","commit":"4902db2","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1411","builtAt":"2026-12-29T08:45:04Z","commit":"214a432","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -3395,18 +3395,27 @@ html.day .ld-drawer-btn:active{background:rgba(8,145,178,.18);border-color:rgba(
 .ld-map-mes.on{background:rgba(8,74,96,.9);border-color:rgba(34,211,238,.65)}
 .ld-map-mes.on b{color:#BFF3FC}
 .ld-map-meshoja{position:absolute;bottom:40px;left:10px;z-index:7;
-  width:176px;max-height:200px;overflow-y:auto;
+  width:196px;max-height:min(290px,calc(100% - 48px));overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   background:rgba(8,16,32,.97);border:1px solid rgba(148,180,210,.26);
   border-radius:12px;padding:5px;box-shadow:0 14px 34px rgba(0,0,0,.7);
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .ld-map-meshoja .a{font-family:'Space Mono',monospace;font-size:8px;letter-spacing:1.6px;
   color:rgba(226,240,248,.38);padding:6px 8px 3px}
-.ld-map-meshoja button{display:flex;width:100%;align-items:baseline;justify-content:space-between;
+/* Dos modos: «Año» (años enteros) y «Año y mes» (cada año se abre en sus meses). */
+.ld-map-modo{display:flex;gap:4px;padding:3px;margin-bottom:4px;border-radius:9px;background:rgba(148,180,210,.12)}
+.ld-map-meshoja .ld-map-modo button{flex:1;width:auto;justify-content:center;font-family:'Space Grotesk',sans-serif;
+  font-size:11px;font-weight:600;letter-spacing:0;padding:6px 4px;white-space:nowrap}
+.ld-map-meshoja button.y{font-weight:700;color:#E2F0F8}
+.ld-map-meshoja button.y i{display:inline-block;width:7px;height:7px;margin-right:9px;border-right:1.6px solid;border-bottom:1.6px solid;
+  transform:rotate(-45deg);transition:transform .15s}
+.ld-map-meshoja button.y[aria-expanded="true"] i{transform:rotate(45deg) translate(-2px,-2px)}
+.ld-map-meshoja button.m{padding-left:24px}
+.ld-map-meshoja button{display:flex;width:100%;min-height:36px;align-items:center;justify-content:space-between;
   gap:8px;border:0;background:transparent;color:rgba(226,240,248,.82);cursor:pointer;
   border-radius:8px;font-family:'Space Mono',monospace;font-size:10.5px;padding:6px 8px;letter-spacing:.4px}
 .ld-map-meshoja button.on{background:rgba(34,211,238,.16);color:#BFF3FC}
-.ld-map-meshoja button s{text-decoration:none;font-size:8.5px;color:rgba(226,240,248,.42)}
-.ld-map-meshoja button.on s{color:rgba(191,243,252,.65)}
+.ld-map-meshoja button s{text-decoration:none;font-size:8.5px;font-weight:400;color:rgba(226,240,248,.66)}
+.ld-map-meshoja button.on s{color:rgba(191,243,252,.8)}
 .ld-zoom-ind{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);z-index:5;font-family:'Space Mono',monospace;font-size:10px;color:rgba(34,211,238,.4);background:rgba(11,16,32,.7);padding:2px 9px;border-radius:10px;letter-spacing:.3px;pointer-events:none}
 /* ══ MAPA PANEL LAYOUT ══ */
 #ld-panel-mapa.ld-panel{overflow-y:auto;overflow-x:hidden;padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
@@ -66747,7 +66756,7 @@ try { window.LDM = LDM; } catch (e) {}
 function ldMapEntries(){
   var todo=window.ldEntries||[];
   if(!LDM.mes||LDM.mes==='todo') return todo;
-  var pre=LDM.mes+'-';
+  var pre=LDM.mes+'-';                       // 'AAAA' (año entero) o 'AAAA-MM'
   return todo.filter(function(e){ return e&&e.date&&String(e.date).indexOf(pre)===0; });
 }
 
@@ -66770,6 +66779,7 @@ function ldMapMeses(){
 }
 function ldMapMesTxt(k){
   if(!k||k==='todo') return 'TODO';
+  if(/^\d{4}$/.test(k)) return k;            // un año entero
   var m=ldMapMeses().filter(function(x){return x.k===k;})[0];
   return m?m.txt:'TODO';
 }
@@ -66783,15 +66793,33 @@ function _ldMapHm(mins){
    importación y una lista construida al arrancar se quedaría vieja. */
 function ldMapPintaMeses(){
   var hoja=document.getElementById('ld-map-meshoja'); if(!hoja) return;
-  var ms=ldMapMeses(), total=0;
-  ms.forEach(function(m){ total+=m.mins; });
-  var html='<button type="button" data-mes="todo" class="'+(LDM.mes==='todo'?'on':'')+'">'
-         + '<span>TODO</span><s>'+_ldMapHm(total)+' h</s></button>';
-  var anyo='';
+  var ms=ldMapMeses(), total=0, anyos=[], porA={};
   ms.forEach(function(m){
-    if(m.anyo!==anyo){ anyo=m.anyo; html+='<div class="a">'+anyo+'</div>'; }
-    html+='<button type="button" data-mes="'+m.k+'" class="'+(LDM.mes===m.k?'on':'')+'">'
-        + '<span>'+m.txt+'</span><s>'+_ldMapHm(m.mins)+' h</s></button>';
+    total+=m.mins;
+    if(!porA[m.anyo]){ porA[m.anyo]={ a:m.anyo, mins:0, meses:[] }; anyos.push(porA[m.anyo]); }
+    porA[m.anyo].mins+=m.mins; porA[m.anyo].meses.push(m);
+  });
+  var modo=LDM.modoFiltro||'mes', sel=LDM.mes||'todo';
+  /* En «Año y mes» hay UN año abierto: el que se ha tocado, el del mes puesto o
+     el último. Con diez años de logbook, 120 meses seguidos no se recorren.
+     '' = el piloto los ha cerrado todos. */
+  var abierto=LDM.anyoAbierto;
+  if(abierto===undefined||abierto===null) abierto=(sel!=='todo')?sel.slice(0,4):(anyos[0]?anyos[0].a:'');
+  function fila(k,txt,mins,cls){
+    return '<button type="button" data-mes="'+k+'" class="'+(cls||'')+(sel===k?' on':'')+'">'
+         + '<span>'+txt+'</span><s>'+_ldMapHm(mins)+' h</s></button>';
+  }
+  /* Rótulos con `data-i18n-en`: «Año» suelto como clave del diccionario sería global. */
+  var html='<div class="ld-map-modo">'
+         + '<button type="button" data-modo="anyo" aria-pressed="'+(modo==='anyo')+'" class="'+(modo==='anyo'?'on':'')+'" data-i18n-en="Year">Año</button>'
+         + '<button type="button" data-modo="mes" aria-pressed="'+(modo==='mes')+'" class="'+(modo==='mes'?'on':'')+'" data-i18n-en="Year & month">Año y mes</button></div>'
+         + fila('todo','TODO',total);
+  anyos.forEach(function(y){
+    if(modo==='anyo'){ html+=fila(y.a,y.a,y.mins); return; }
+    var ab=(abierto===y.a);
+    html+='<button type="button" class="y" data-anyo="'+y.a+'" aria-expanded="'+ab+'">'
+        + '<span><i></i>'+y.a+'</span><s>'+_ldMapHm(y.mins)+' h</s></button>';
+    if(ab) y.meses.forEach(function(m){ html+=fila(m.k,m.txt,m.mins,'m'); });
   });
   hoja.innerHTML=html;
   var b=document.getElementById('ld-map-mes'), t=document.getElementById('ld-map-mes-t');
@@ -66802,7 +66830,11 @@ function ldMapToggleMeses(v){
   var hoja=document.getElementById('ld-map-meshoja'), b=document.getElementById('ld-map-mes');
   if(!hoja) return;
   var abre = (v===undefined) ? hoja.hidden : !!v;
-  if(abre) ldMapPintaMeses();
+  if(abre){
+    LDM.anyoAbierto=null;                      // se abre por el año de lo elegido
+    if(LDM.mes&&LDM.mes!=='todo') LDM.modoFiltro=(LDM.mes.length===4)?'anyo':'mes';
+    ldMapPintaMeses();
+  }
   hoja.hidden=!abre;
   if(b) b.setAttribute('aria-expanded', abre?'true':'false');
 }
@@ -66830,7 +66862,15 @@ document.addEventListener('click',function(e){
   var hoja=document.getElementById('ld-map-meshoja');
   if(!hoja||hoja.hidden) return;
   var b=e.target&&e.target.closest?e.target.closest('#ld-map-meshoja button'):null;
-  if(b){ ldMapEligeMes(b.getAttribute('data-mes')); return; }
+  if(b){
+    // Cambiar de modo o abrir un año es MIRAR: el mapa no cambia hasta elegir.
+    var modo=b.getAttribute('data-modo'), an=b.getAttribute('data-anyo');
+    if(modo){ LDM.modoFiltro=modo; ldMapPintaMeses(); hoja.scrollTop=0; return; }
+    if(an){ var y=hoja.scrollTop;
+      LDM.anyoAbierto=(b.getAttribute('aria-expanded')==='true')?'':an;
+      ldMapPintaMeses(); hoja.scrollTop=y; return; }
+    ldMapEligeMes(b.getAttribute('data-mes')); return;
+  }
   if(e.target&&e.target.closest&&e.target.closest('#ld-map-mes')) return;
   if(!hoja.contains(e.target)) ldMapToggleMeses(false);
 });
