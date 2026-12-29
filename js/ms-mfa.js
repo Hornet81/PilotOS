@@ -143,8 +143,10 @@ function comprobando(v) {
    las dos puertas (roster y gastos) leen de aquí: dos memorias distintas serían
    el mismo dato contado de dos formas. Y va en try/catch porque localStorage
    revienta en ventana privada. */
-var MEM = 'pilotos_ms_metodo';
-var MEMF = 'pilotos_ms_familia';
+/* `_v2` (29-dic-2026): las claves de antes guardaban también lo que había elegido
+   la APP, así que en muchos aparatos dicen «código» sin que nadie lo pidiera. */
+var MEM = 'pilotos_ms_metodo_v2';
+var MEMF = 'pilotos_ms_familia_v2';
 function metodoRecordado() {
   try { var v = localStorage.getItem(MEM); return /^[A-Za-z]{3,40}$/.test(v || '') ? v : null; }
   catch (e) { return null; }
