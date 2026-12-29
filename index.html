@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1411">
+  <meta name="version" content="Estable.1412">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1411","builtAt":"2026-12-29T08:45:04Z","commit":"214a432","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1412","builtAt":"2026-12-29T09:51:34Z","commit":"8302b4e","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -50029,11 +50029,11 @@ function rstRenderCalendar(){
           timeStr = '✈';
         }
         var _fSort = _cks.length ? Math.min.apply(null,_cks) : (_stds.length ? (Math.min.apply(null,_stds)-55) : 9999);
-        // Line check (indicador "k" de eCrews): tira ROJA de vuelo pero HORA en AMARILLO.
-        var _isCheckDay = flights.some(function(f){ return f.lineCheck; });
+        // Line check («k» de eCrews) o vuelo PICUS («u»): tira ROJA de vuelo pero HORA en AMARILLO.
+        var _isCheckDay = flights.some(function(f){ return f.lineCheck || f.picus; });
         /* El rótulo de TODAS las tiras va en BLANCO (pedido 13-oct-2026); el único que
-           conserva su color es el amarillo del line check, que no es estética: es la
-           marca de que ese día hay check. */
+           conserva su color es el amarillo del line check y del PICUS, que no es
+           estética: es la marca de que ese día es especial, como en eCrews. */
         barItems.push({ bg:fc.bg, tx: _isCheckDay ? '#FCD34D' : '#FFFFFF', lbl: timeStr, sortMin:_fSort });
       }
       nonFlights.forEach(function(e){
@@ -53402,6 +53402,7 @@ window.rosterSelectDay = function(dateStr){
         + '<div style="font-size:13px;font-weight:800;color:#0F172A">'
         + (e.flightNum||'—')
         + (e.lineCheck ? ' <span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 5px">✓ LINE CHECK</span>' : '')
+        + (e.picus ? ' <span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 5px" translate="no">PICUS</span>' : '')
         + (isPos ? ' <span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 5px">POSICIONAL</span>' : '')
         + (e._isMidnightCont ? ' <span style="font-size:10px;font-weight:700;background:#0C4A6E;color:#BAE6FD;border-radius:4px;padding:1px 5px">↓ CONT. +1</span>' : '')
         + '</div>'
@@ -53994,7 +53995,7 @@ function rosterRenderActivitiesList(dateStr, entries){
     row.innerHTML =
       '<div style="width:4px;min-width:4px;height:36px;border-radius:3px;background:'+cfg.bg+'"></div>'
       + '<div style="flex:1;min-width:0">'
-      + '<div style="font-size:11px;font-weight:800;color:'+cfg.bg+';text-transform:uppercase;letter-spacing:.5px">'+legLabel+(f.lineCheck?' <span style="color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;border-radius:4px;padding:0 5px;font-size:9px;letter-spacing:.2px">✓ LINE CHECK</span>':'')+'</div>'
+      + '<div style="font-size:11px;font-weight:800;color:'+cfg.bg+';text-transform:uppercase;letter-spacing:.5px">'+legLabel+(f.lineCheck?' <span style="color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;border-radius:4px;padding:0 5px;font-size:9px;letter-spacing:.2px">✓ LINE CHECK</span>':'')+(f.picus?' <span style="color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;border-radius:4px;padding:0 5px;font-size:9px;letter-spacing:.2px" translate="no">PICUS</span>':'')+'</div>'
       + '<div style="font-size:12px;font-weight:700;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(f.flightNum||'—')+(route?' · '+route:'')+'</div>'
       + timeHTML
       + '</div>'
@@ -59489,7 +59490,11 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
 
       // Tokens de Indicators ALINEADOS A LA DERECHA con los legs (",k ,k " -> los 2 ultimos).
       var _indPad = legLines.length - _indTokens.length;
-      function _legIsCheck(i){ var _ti = i - _indPad; return _ti >= 0 && _indTokens[_ti] != null && String(_indTokens[_ti]).trim().toLowerCase() === 'k'; }
+      function _legInd(i){ var _ti = i - _indPad; return (_ti >= 0 && _indTokens[_ti] != null) ? String(_indTokens[_ti]).trim().toLowerCase() : ''; }
+      function _legIsCheck(i){ return _legInd(i) === 'k'; }
+      // «u»: vuelo para hacer horas PICUS (29-dic-2026). Misma casilla que la «k»; si un
+      // leg trajera las dos letras juntas («k u»), cuenta igual.
+      function _legIsPicus(i){ return /(^|[^a-z])u([^a-z]|$)/.test(_legInd(i)); }
 
       legLines.forEach(function(line, _legIdx){
         line = line.trim();
@@ -59506,6 +59511,7 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
         // (⁺¹|+1) opcional tras los 4 dígitos = esa hora cae en el día NATURAL siguiente.
         var m = line.match(/^([A-Z0-9]+)\s+-\s+([A-Z]{3})\s+\(([AES]?)(\d{4})(⁺¹|\+1)?\)\s+-\s+([A-Z]{3})\s+\(([AES]?)(\d{4})(⁺¹|\+1)?\)/);
         if(!m) return;
+        var _legPicus = _legIsPicus(_legIdx);   // ¿leg para horas PICUS? (indicador "u")
         var _legCheck = _legIsCheck(_legIdx);   // ¿este leg es line check? (indicador "k" de eCrews)
 
         var fNum       = m[1];
@@ -59572,6 +59578,7 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
               airReturn: true, source: 'ECREWS'
             };
             if(_legCheck) arEntry.lineCheck = true;
+            if(_legPicus) arEntry.picus = true;
             if(legActual){ arEntry.std_actual = tDep; arEntry.sta_actual = tArr; }
             else if(legEstim){ arEntry.std_estimated = tDep; arEntry.sta_estimated = tArr; }
             else { arEntry.std = tDep; arEntry.sta = tArr; }
@@ -59610,6 +59617,7 @@ function _ecParseSchedulerEvents(events, blockDutyTimes, opts){
           source:  'ECREWS'
         };
         if(_legCheck) legEntry.lineCheck = true;
+        if(_legPicus) legEntry.picus = true;
         // Posicionamiento: marca * de eCrews —en la propia leg o en el resumen del
         // evento, por ruta o por número de vuelo— o, en su defecto, jornada deadhead
         // de UNA sola leg (heurística de respaldo cuando no hay ningún *).
@@ -60172,7 +60180,7 @@ window.ldECrewsConfirm = function(){
           _chg = true;
         }
       }
-      ['blockH','dutyH','checkin','checkout','start','end','times','debrief','arr_time','invasionEnd','delay','dutyCode','acType','acTypeCode','lineCheck','flexiPaid'].forEach(function(f){
+      ['blockH','dutyH','checkin','checkout','start','end','times','debrief','arr_time','invasionEnd','delay','dutyCode','acType','acTypeCode','lineCheck','picus','flexiPaid'].forEach(function(f){
         if(e[f]!==undefined && e[f]!=='' && ex[f]!==e[f]){ ex[f]=e[f]; _chg=true; }
       });
       // Horas de actividades NO-vuelo (standby/off/training) — las de vuelo ya las gestiona el bloque de categoría.
@@ -60214,6 +60222,7 @@ window.ldECrewsConfirm = function(){
       if(e.delay)       entry.delay       = e.delay;
       if(e.dutyCode)    entry.dutyCode    = e.dutyCode;
       if(e.lineCheck)   entry.lineCheck   = true;   // line check (indicador "k" de eCrews)
+      if(e.picus)       entry.picus       = true;   // horas PICUS (indicador "u" de eCrews)
       if(e.isPositioning) entry.isPositioning = true;
       // Solo el CÓDIGO de eCrews (320/32A/321/32Q), para pintarlo en la ficha del día.
       // `acType` (el campo del logbook) NO se toca desde aquí: ver el comentario del
