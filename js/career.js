@@ -10,7 +10,7 @@
    · Art. 4.11 — nivel de entrada de los copilotos por horas FACTORIZADAS (HF) y
                  «su progresión será por tiempo O por horas factorizadas».
    · Disposición transitoria — los contratados ANTES de la firma siguen con la
-                 permanencia del III Convenio (tabla pendiente: ver TRANSITORIA).
+                 permanencia del III Convenio (ver TRANSITORIA).
    · Art. 4.3 (prueba 6 meses) · 4.9 (PICUS con 1 año) · 2.1 (ATPL a 3.000 HF)
      · 15.17 (Loyalty Bonus a los 15 años).
 
@@ -36,11 +36,21 @@
   // Art. 4.5: de MENOR a MAYOR nivel y retribución.
   var ORDEN = { cop: ['6', '5', '4', '3', '2', '1', '1A', '1B'], cmd: ['4', '3', '2', '1', '1A', '1B', '1C'] };
 
-  /* Disposición transitoria. Los pilotos con contrato en vigor A LA FIRMA del IV
-     Convenio siguen con la permanencia del III. Falta la fecha de firma y la
-     tabla del III: hasta tenerlas, a quien pueda tocarle se le avisa y no se le
-     afirma nada. `limiteDuda` es la última fecha posible de firma (BOE). */
-  var TRANSITORIA = { firma: null, permanenciaIII: null, limiteDuda: '2026-03-11' };
+  /* Disposición transitoria (punto 7 del preacuerdo firmado el 29-oct-2024): quien
+     ya tenía contrato en vigor sigue con la permanencia del III Convenio, también
+     cuando pase a comandante. Criterio del piloto (29-dic-2026): el corte es el
+     1-nov-2024, como en la guía de SEPLA («anterior a nov-2024»), no el día de la firma. Los valores del III salen de la
+     guía de SEPLA rev. 2 (data/guia_convenio.json, sección 13): el preacuerdo
+     remite a ellos sin reproducirlos. */
+  var TRANSITORIA = {
+    corte: '2024-11-01',
+    permanenciaIII: {
+      cop: { '6': { anos: 1, hf: 1500 }, '5': { anos: 2, hf: 3000 }, '4': { anos: 2 }, '3': { anos: 2 },
+             '2': { anos: 2 }, '1': { anos: 2 }, '1A': { anos: 2 }, '1B': null },
+      cmd: { '4': { anos: 2 }, '3': { anos: 2 }, '2': { anos: 2 }, '1': { anos: 1 },
+             '1A': { anos: 5 }, '1B': { anos: 5 }, '1C': null }
+    }
+  };
 
   /* ── Art. 4.11, factores de horas ─────────────────────────────────────────
      ⚠ La tabla del texto llega descolocada y admite dos lecturas. Ésta es
@@ -190,17 +200,8 @@
     if (!esp || !nivel || ORDEN[esp].indexOf(nivel) < 0) return out;
 
     // ¿Le aplica la transitoria?
-    var tabla = PERMANENCIA_IV[esp], trans = { aplica: false, conocida: false };
-    if (cont) {
-      var lim = TRANSITORIA.firma || TRANSITORIA.limiteDuda;
-      if (iso(cont) < lim) {
-        trans.aplica = true;
-        trans.dudosa = !TRANSITORIA.firma;
-        if (TRANSITORIA.permanenciaIII && TRANSITORIA.permanenciaIII[esp] && TRANSITORIA.firma) {
-          tabla = TRANSITORIA.permanenciaIII[esp]; trans.conocida = true;
-        }
-      }
-    }
+    var trans = { aplica: !!cont && iso(cont) < TRANSITORIA.corte };
+    var tabla = (trans.aplica ? TRANSITORIA.permanenciaIII : PERMANENCIA_IV)[esp];
     out.transitoria = trans;
     out.anual = anualFijo(inp.tablas, esp, nivel);
 
@@ -473,12 +474,6 @@
       body.innerHTML = h; actualizaHome(r); return;
     }
 
-    if (r.transitoria && r.transitoria.aplica && !r.transitoria.conocida) {
-      h += '<div class="c-warn"><b>' + L('⚠ Puede aplicarte la Disposición transitoria.', '⚠ The transitional provision may apply to you.') + '</b> ' +
-        L('Los pilotos con contrato en vigor a la firma del IV Convenio siguen con la permanencia del <b>III Convenio</b>. Tu contrato es del ' + fDia(r.contrato) + ': las fechas de abajo son las del IV y pueden no ser las tuyas.',
-          'Pilots with a contract in force when the IV Agreement was signed keep the <b>III Agreement</b> time-in-level. Your contract is from ' + fDia(r.contrato) + ': the dates below use the IV and may not be yours.') + '</div>';
-    }
-
     var st = r.actualStep, sig = r.siguiente, ant = r.antiguedad || { anos: 0, meses: 0 };
     h += '<div class="cc c-hero"><div class="c-eye">' + esc(nomEsp(r.esp)) + ' · ' + L('nivel actual', 'current level') + '</div>' +
       '<div class="c-lvl">' + esc(r.nivel) + '<small>' + eur(r.anual) + L(' fijo/año', ' fixed/yr') + '</small></div>' +
@@ -500,10 +495,13 @@
             : L('Estimado · ' + faltaTxt(st.salida) + (st.via === 'horas' ? ' · por horas' : ' · por tiempo'), 'Estimated · ' + faltaTxt(st.salida) + (st.via === 'horas' ? ' · by hours' : ' · by time'))) + '</div>' +
         (gana > 0 ? '<span class="c-up">+' + eur(gana) + L(' al año', ' a year') + '</span>' : '') + '</div></div>' +
         '<div class="c-bars">' +
-          '<div class="c-bar' + (st.via === 'tiempo' && p.hf ? ' win' : '') + '"><div class="h"><span>' + L('Tiempo en el nivel', 'Time in level') + '</span><b>' + fMes(st.fechaTiempo) + ' · ' + p.anos + L(' años', ' yrs') + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progTiempo || 0) * 100) + '%"></div></div></div>' +
+          '<div class="c-bar' + (st.via === 'tiempo' && p.hf ? ' win' : '') + '"><div class="h"><span>' + L('Tiempo en el nivel', 'Time in level') + '</span><b>' + fMes(st.fechaTiempo) + ' · ' + p.anos + (p.anos === 1 ? L(' año', ' yr') : L(' años', ' yrs')) + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progTiempo || 0) * 100) + '%"></div></div></div>' +
           (p.hf ? '<div class="c-or">' + L('— o lo que antes llegue (Art. 4.11) —', '— or whichever comes first (Art. 4.11) —') + '</div>' +
             '<div class="c-bar' + (st.via === 'horas' ? ' win' : '') + '"><div class="h"><span>' + L('Horas factorizadas', 'Factored hours') + '</span><b>' + hh(r.hf.total) + ' / ' + hh(p.hf) + (st.fechaHoras ? ' · ' + fMes(st.fechaHoras) : '') + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progHoras || 0) * 100) + '%"></div></div></div>' : '') +
         '</div>' +
+        '<div class="c-src" data-car-tabla="' + (r.transitoria.aplica ? 'III' : 'IV') + '">' + (r.transitoria.aplica
+          ? L('<b>Se te aplica la permanencia del III Convenio</b>: tu contrato es anterior a noviembre de 2024.', '<b>The III Agreement time-in-level applies to you</b>: your contract is earlier than November 2024.')
+          : L('<b>Se te aplica la permanencia del IV Convenio</b>: tu contrato es de noviembre de 2024 o posterior.', '<b>The IV Agreement time-in-level applies to you</b>: your contract is from November 2024 or later.')) + '</div>' +
         '<div class="c-src">' + L('Desde el ', 'Since ') + fDia(r.fechaNivel) + (r.fechaNivelFuente === 'contrato' ? L(' (tu contrato)', ' (your contract)') : r.fechaNivelFuente === 'nominas' ? L(' (tus nóminas)', ' (your payslips)') : '') +
           (p.hf && !r.hf.ritmoMes ? L(' · sin vuelos recientes en el logbook no puedo proyectar las horas', ' · with no recent logbook flights I cannot project the hours') : '') + '</div></div>';
     }
@@ -550,7 +548,7 @@
       '<div class="c-src">' + L('Factores del Art. 4.11 según función (mando / copiloto): Airbus FBW de otro operador 0,9 · reactor >20 t 0,85 · <20 t 0,8 · turbohélice >20 t 0,75 · <20 t 0,7 · multimotor 0,5/0,3 · monomotor <2 t 0,3 · helicóptero 0,3/0,2.', 'Art. 4.11 factors by role (command / co-pilot): Airbus FBW at another operator 0.9 · jet >20 t 0.85 · <20 t 0.8 · turboprop >20 t 0.75 · <20 t 0.7 · multi-engine 0.5/0.3 · single <2 t 0.3 · helicopter 0.3/0.2.') + '</div></div>';
 
     h += campos(d);
-    h += '<div class="c-src" style="padding:0 6px">' + L('<b>Fuente:</b> IV Convenio Vueling–SEPLA (BOE 11-03-2026): Art. 4.5 niveles · 4.8 promoción por cambio de nivel · 4.11 horas factorizadas · Disposición transitoria · Anexo A tablas 2026. Orientativo: lo que paga es lo que diga tu nómina.', '<b>Source:</b> IV Vueling–SEPLA Agreement (BOE 11-03-2026): Art. 4.5 levels · 4.8 level promotion · 4.11 factored hours · transitional provision · Annex A 2026 tables. Indicative: what counts is your payslip.') + '</div>';
+    h += '<div class="c-src" style="padding:0 6px">' + L('<b>Fuente:</b> IV Convenio Vueling–SEPLA (BOE 11-03-2026): Art. 4.5 niveles · 4.8 promoción por cambio de nivel · 4.11 horas factorizadas · Disposición transitoria (preacuerdo del 29-10-2024) · Anexo A tablas 2026. Permanencia del III Convenio: guía SEPLA rev. 2. Orientativo: lo que paga es lo que diga tu nómina.', '<b>Source:</b> IV Vueling–SEPLA Agreement (BOE 11-03-2026): Art. 4.5 levels · 4.8 level promotion · 4.11 factored hours · transitional provision (pre-agreement of 29-10-2024) · Annex A 2026 tables. III Agreement time-in-level: SEPLA guide rev. 2. Indicative: what counts is your payslip.') + '</div>';
     body.innerHTML = h;
     actualizaHome(r);
   }
