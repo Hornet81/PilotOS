@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1416">
+  <meta name="version" content="Estable.1417">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1416","builtAt":"2026-12-29T12:31:03Z","commit":"8c8ff982","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1417","builtAt":"2026-12-29T13:57:36Z","commit":"f610383","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -7911,6 +7911,37 @@ html.day #rst-stats-fab svg{color:#0369A1}
    Sale al final de la fila L cuando lo anotado por el piloto no coincide con los
    calzos (A, o E si no hay A). A 10px se perdía entre las horas monoespaciadas
    de 11px justo cuando más importa verlo, así que va a 15px. */
+.rst-leg-n{font-size:14px;font-weight:800;color:#0F172A}
+.rst-leg-r{font-size:16px;font-weight:700;color:#0369A1;line-height:1.2;white-space:nowrap}
+.rst-leg-h{font-size:11px;font-family:'Space Mono',monospace;display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px}
+.rst-leg-t{white-space:nowrap}
+.rst-az{background:linear-gradient(180deg,#0C4A6E 0%,#075985 100%);padding:12px 10px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;min-width:62px;gap:5px;border-left:1px solid rgba(255,255,255,.08)}
+/* Con datos de eCrews, la parte azul es el resguardo de una tarjeta de embarque. */
+.rst-cerca{width:150px;flex:none;box-sizing:border-box;align-items:stretch;justify-content:space-between;gap:9px;padding:11px 9px 11px 11px;
+  border-left:2px dashed rgba(248,250,255,.55);background:linear-gradient(160deg,#0C3F60,#07628F);color:#fff}
+.rst-cerca .f{display:flex;align-items:center;justify-content:space-between;gap:5px;font:700 12px 'Space Mono',monospace;white-space:nowrap}
+.rst-cerca .f>span{display:flex;align-items:center;gap:3px}
+.rst-cerca svg{width:12px;height:12px;flex:none;fill:none;stroke:#BAE6FD;stroke-width:2.2;stroke-linecap:round}
+.rst-cerca .reg{font-size:16px;letter-spacing:-.4px}
+.rst-cerca .tipo{font:800 11px 'Space Grotesk',sans-serif;background:rgba(255,255,255,.15);border-radius:5px;padding:2px 5px}
+.rst-cerca i{font-style:normal;font-size:9px;letter-spacing:-.3px;color:#BAE6FD}
+.rst-cerca .sg{display:flex;gap:5px}
+.rst-cerca .sg>div{flex:1;min-width:0;background:#0A2C47;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:4px 6px}
+.rst-cerca small{display:block;font:700 9px 'Space Grotesk',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:#BAE6FD}
+.rst-cerca .sg b{display:block;font:700 18px/1.2 'Space Mono',monospace;letter-spacing:-.5px;color:#FFD66B}
+.rst-cerca .sg b.lg{font-size:13px;line-height:1.66}
+.rst-leg.con .rst-leg-huso{display:none}
+@media (max-width:350px){.rst-leg.con{flex-wrap:wrap}.rst-leg.con .rst-cerca{width:100%;border-left:0;border-top:2px dashed rgba(248,250,255,.55)}}
+@media (min-width:700px){
+  .rst-leg-n{font-size:16px}.rst-leg-r{font-size:20px}.rst-leg-h{font-size:13px}
+  .rst-leg.con .rst-leg-huso{display:inline}
+  .rst-cerca{width:216px;gap:11px;padding:13px 14px}
+  .rst-cerca .f{font-size:14px}.rst-cerca .reg{font-size:21px}.rst-cerca .tipo{font-size:12px;padding:3px 7px}
+  .rst-cerca svg{width:14px;height:14px}.rst-cerca i{font-size:11px}
+  .rst-cerca .sg{gap:8px}.rst-cerca .sg>div{padding:6px 9px}.rst-cerca small{font-size:10px}
+  .rst-cerca .sg b{font-size:22px}.rst-cerca .sg b.lg{font-size:16px}
+}
 .rst-mismatch{font-size:15px;line-height:1;color:#EF4444;margin-left:2px;
   cursor:help;text-shadow:0 1px 2px rgba(239,68,68,.25)}
 
@@ -31141,6 +31172,13 @@ function ldEditFlight(id){
       var _rs=document.getElementById('ld_role');
       if(_rs&&(_rp==='CPT'||_rp==='FO')) _rs.value=_rp;
     }catch(_e){}
+    /* El borrador se creó antes de que eCrews asignara el avión: si el roster ya trae la
+       matrícula de ESTE vuelo, se pone (sólo en vacío), con su tipo y su motor. */
+    var _deRoster=false;   // la matrícula y su tipo ya salieron del roster: no heredarlos
+    try{
+      var _rEl=document.getElementById('ld_reg'), _rr=window.ldRegDelRoster(e.date, e.flight);
+      if(_rr && _rEl && !_rEl.value){ _rEl.value=_rr; ldRegApply(_rr); _deRoster=!!ldAcDbGet(_rr); }
+    }catch(_e){}
     try {
       var _sibs=(ldEntries||[]).filter(function(x){
         return x && x.id!==id && x.date===e.date && (x.reg||x.atd||x.aobt||x.cm1);
@@ -31154,9 +31192,9 @@ function ldEditFlight(id){
         // Matrícula: respetar la del roster si la traía (cambio de avión); si no, heredar
         if(!e.reg) _setEmpty('ld_reg', _base.reg);
         // Tipo de avión: mismo criterio que la matrícula
-        if(!e.acType) _setSel('ld_actype', _base.acType);
+        if(!e.acType && !_deRoster) _setSel('ld_actype', _base.acType);
         // Motor: el draft del roster nunca lo trae → heredar siempre
-        _setSel('ld_engine', _base.engine);
+        if(!_deRoster) _setSel('ld_engine', _base.engine);
         // Rol: manda el PERFIL. El rol de un borrador del roster no lo escribió
         // el piloto, se lo puso la app al importar, así que heredarlo del tramo
         // anterior sólo propaga el que ya estuviera mal.
@@ -32362,6 +32400,12 @@ function ldHeredaDelDia(){
   try {
     var _d=(document.getElementById('ld_date')||{}).value;
     if(!_d) return;
+    /* La matrícula que eCrews da para ESTE vuelo manda sobre la del tramo anterior. */
+    var _rr=window.ldRegDelRoster ? window.ldRegDelRoster(_d, (document.getElementById('ld_flight')||{}).value) : '';
+    if(_rr && ldPuedeHeredar(document.getElementById('ld_reg'))){
+      var _ac=ldAcDbGet(_rr)||{};
+      setTimeout(function(){ ldPonHeredado('ld_reg',_rr); ldPonHeredado('ld_actype',_ac.acType); ldPonHeredado('ld_engine',_ac.engine); },0);
+    }
     var _sibs=(ldEntries||[]).filter(function(x){
       return x && x.date===_d && x.id!==ldEditingId && (x.reg||x.acType||x.cm1||x.cm2);
     }).sort(function(a,b){
@@ -52514,6 +52558,38 @@ function _rstSeLlevaElUnico(rosterEntry, cand){
   return !!mejor && mejor === mismos.filter(function(e){ return e === rosterEntry; })[0];
 }
 
+/* La parte azul de la ficha del vuelo. Con matrícula, stand, puerta o pasajeros es el
+   resguardo de una tarjeta de embarque; sin ninguno, el tipo y el block de siempre.
+   El stand y la puerta son los de la SALIDA. Sin dato no hay recuadro vacío.
+   El tipo va TAL CUAL lo manda eCrews (320 / 32A / 321 / 32Q): 32A no garantiza un neo. */
+function rstTieneCerca(e){ return !!(e.reg||e.stand||e.gate||e.pax); }
+function rstAzulHTML(e, blockStr, dot){
+  var c=function(v){ return String(v).replace(/[^A-Z0-9-]/gi,''); };
+  var tipo=c(e.acTypeCode||e.acType||''), punto='<div class="'+dot.cls+'" title="'+dot.title+'" style="width:8px;height:8px;flex:none"></div>';
+  if(!rstTieneCerca(e)) return '<div class="rst-az">'
+    + (tipo ? '<span style="font-size:13px;font-weight:900;color:#FFFFFF;letter-spacing:.5px;font-family:\'Space Grotesk\',sans-serif;line-height:1;text-align:center">'+tipo+'</span>'
+            : '<span style="font-size:9px;color:rgba(255,255,255,.2)">—</span>')
+    + (blockStr ? '<span style="font-size:13px;font-weight:800;color:#0F172A;font-family:\'Space Mono\',monospace;line-height:1;text-align:center;background:rgba(255,255,255,.92);border-radius:4px;padding:2px 6px">'+blockStr+'</span>' : '')
+    + punto + '</div>';
+  var caja=function(es,en,v){ v=c(v); return '<div><small data-i18n-en="'+en+'">'+es+'</small><b translate="no"'+(v.length>4?' class="lg"':'')+'>'+v+'</b></div>'; };
+  var sg=(e.stand?caja('Stand','Stand',e.stand):'')+(e.gate?caja('Puerta','Gate',e.gate):'');
+  return '<div class="rst-az rst-cerca">'
+    + '<div class="f"><span class="reg" translate="no">'+(e.reg?c(e.reg):'')+'</span>'+(tipo?'<span class="tipo" translate="no">'+tipo+'</span>':'')+'</div>'
+    + (sg?'<div class="sg">'+sg+'</div>':'')
+    + '<div class="f">'
+    + (e.pax?'<span class="px" title="Pax"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.8"/><path d="M4.500 20.500c.6-4 3.700-6 7.500-6s6.900 2 7.500 6"/></svg><b translate="no">'+(+e.pax||0)+'</b>'+(e.paxReal?'':'<i data-i18n-en="exp.">prev.</i>')+'</span>':'')
+    + '<span>'+(blockStr?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.200 2"/></svg><b translate="no">'+blockStr.replace(/m$/,'')+'</b>':'')+punto+'</span></div></div>';
+}
+/* La matrícula que el roster trae para un vuelo del logbook (o ''). */
+function ldRegDelRoster(fecha, vuelo){
+  try{
+    var n=window._ecNumV(vuelo); if(!fecha||!n) return '';
+    var r=(RST.entries||[]).filter(function(x){ return x.type==='flight' && x.reg && x.date===fecha && window._ecNumV(x.flightNum)===n; })[0];
+    return r ? r.reg : '';
+  }catch(e){ return ''; }
+}
+window.ldRegDelRoster = ldRegDelRoster;
+
 // ── Buscar en ldEntries el vuelo real que corresponde a un leg del Roster ──
 // Jerarquía: 1) fecha + ruta + nº comercial   2) fecha + ruta + hora de salida
 //            3) fecha + ruta, único candidato Y único leg del roster que lo reclame
@@ -53487,57 +53563,46 @@ window.rosterSelectDay = function(dateStr){
       // del piloto; las horas de datalink ya tienen sus propias filas en esta ficha.
       var _lbBlock = _lb && (_lb.block || '');
       var _legDot = ldStatusDot(_lb ? {atd:(atdOk?e.atd:''), ata:(ataOk?e.ata:''), block:_lbBlock, estado:_lb.estado} : {}, {onLight:true});
-      html += '<div style="display:flex;align-items:stretch;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.09)">'
-        + '<div style="background:'+flightCfg.bg+';padding:12px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:54px;gap:2px">'
+      var _con = rstTieneCerca(e);
+      html += '<div class="rst-leg'+(_con?' con':'')+'" style="display:flex;align-items:stretch;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.09)">'
+        + '<div style="background:'+flightCfg.bg+';padding:12px '+(_con?5:10)+'px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:'+(_con?36:54)+'px;gap:2px;box-sizing:border-box">'
         + '<span style="font-size:22px;line-height:1;filter:brightness(0) invert(1)">✈</span>'
         + (legNum ? '<span style="font-size:9px;font-weight:800;color:rgba(255,255,255,.85)">L'+legNum+'</span>' : '')
         + '</div>'
-        + '<div style="flex:1;background:#F8FAFF;border-top:1px solid rgba(30,58,164,.08);border-bottom:1px solid rgba(30,58,164,.08);padding:10px 13px;display:flex;flex-direction:column;justify-content:flex-start;gap:6px">'
-        + '<div style="font-size:13px;font-weight:800;color:#0F172A">'
+        + '<div style="flex:1;min-width:0;background:#F8FAFF;border-top:1px solid rgba(30,58,164,.08);border-bottom:1px solid rgba(30,58,164,.08);padding:10px '+(_con?10:13)+'px;display:flex;flex-direction:column;justify-content:flex-start;gap:6px">'
+        + '<div class="rst-leg-n">'
         + (e.flightNum||'—')
         + (e.lineCheck ? ' <span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 5px">✓ LINE CHECK</span>' : '')
         + (e.picus ? ' <span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 5px" translate="no">PICUS</span>' : '')
         + (isPos ? ' <span style="font-size:10px;font-weight:700;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:4px;padding:1px 5px">POSICIONAL</span>' : '')
         + (e._isMidnightCont ? ' <span style="font-size:10px;font-weight:700;background:#0C4A6E;color:#BAE6FD;border-radius:4px;padding:1px 5px">↓ CONT. +1</span>' : '')
         + '</div>'
-        + (e.dep&&e.arr ? '<div style="font-size:12px;font-weight:700;color:#0369A1">'+e.dep+' → '+e.arr+'</div>' : '')
-        + '<div style="font-size:11px;color:#475569;font-family:\'Space Mono\',monospace;display:flex;align-items:center;gap:4px">'
+        + (e.dep&&e.arr ? '<div class="rst-leg-r">'+e.dep+' → '+e.arr+'</div>' : '')
+        + '<div class="rst-leg-h" style="color:#475569">'
         + (e._isMidnightCont
             ? '<span style="font-size:9px;font-weight:700;color:#0C4A6E;background:rgba(12,74,110,.1);border:1px solid rgba(12,74,110,.2);border-radius:4px;padding:0 4px;line-height:1.6">↓</span>'
             : '<span style="font-size:9px;font-weight:700;color:#64748B;background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);border-radius:4px;padding:0 4px;line-height:1.6">S'+(e.std_scheduled?' 🔒':'')+'</span>')
-        + dispStd+' – '+dispSta+timeLabel
+        + '<span class="rst-leg-t">'+dispStd+' – '+dispSta+'<span class="rst-leg-huso">'+timeLabel+'</span></span>'
         + (nextDay?' <span style="background:#0369A1;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:6px">+1</span>':'')
         + '</div>'
-        + (hasA ? '<div style="font-size:11px;color:#059669;font-family:\'Space Mono\',monospace;display:flex;align-items:center;gap:4px">'
+        + (hasA ? '<div class="rst-leg-h" style="color:#059669">'
             +'<span style="font-size:9px;font-weight:700;background:rgba(5,150,105,.1);color:#059669;border:1px solid rgba(5,150,105,.25);border-radius:4px;padding:0 4px;line-height:1.6">A</span>'
-            +dispA_dep+' – '+dispA_arr+timeLabel
+            +'<span class="rst-leg-t">'+dispA_dep+' – '+dispA_arr+'<span class="rst-leg-huso">'+timeLabel+'</span></span>'
             +(nextDay?_plus1:'')
             +'</div>' : '')
-        + (hasE ? '<div style="font-size:11px;color:#D97706;font-family:\'Space Mono\',monospace;display:flex;align-items:center;gap:4px">'
+        + (hasE ? '<div class="rst-leg-h" style="color:#D97706">'
             +'<span style="font-size:9px;font-weight:700;background:rgba(217,119,6,.1);color:#D97706;border:1px solid rgba(217,119,6,.25);border-radius:4px;padding:0 4px;line-height:1.6">E</span>'
-            +dispE_dep+' – '+dispE_arr+timeLabel
+            +'<span class="rst-leg-t">'+dispE_dep+' – '+dispE_arr+'<span class="rst-leg-huso">'+timeLabel+'</span></span>'
             +(nextDay?_plus1:'')
             +'</div>' : '')
-        + (hasL ? '<div style="font-size:11px;color:#0891B2;font-family:\'Space Mono\',monospace;display:flex;align-items:center;gap:4px">'
+        + (hasL ? '<div class="rst-leg-h" style="color:#0891B2">'
             +'<span style="font-size:9px;font-weight:700;background:rgba(8,145,178,.12);color:#0891B2;border:1px solid rgba(8,145,178,.3);border-radius:4px;padding:0 4px;line-height:1.6">L</span>'
-            +dispL_dep+' – '+dispL_arr+timeLabel
+            +'<span class="rst-leg-t">'+dispL_dep+' – '+dispL_arr+'<span class="rst-leg-huso">'+timeLabel+'</span></span>'
             +(nextDay?_plus1:'')
             +(hasMismatch?' <span class="rst-mismatch" title="Difiere de '+(hasA?'A':'E')+' en '+hasMismatch+' min">⚠</span>':'')
             +'</div>' : '')
         + '</div>'
-        + '<div style="background:linear-gradient(180deg,#0C4A6E 0%,#075985 100%);padding:12px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:62px;gap:5px;border-left:1px solid rgba(255,255,255,.08)">'
-        // El código TAL CUAL lo manda eCrews (320 / 32A / 321 / 32Q): es lo que el
-        // piloto ve en su roster, y traducirlo sobraba — peor aún, mentía, porque 32A
-        // no garantiza un neo (el 19-ago era un EC-OKJ, A320-232 ceo). `acType` sigue
-        // guardando la familia normalizada para el logbook; aquí se enseña el original.
-        + ((e.acTypeCode||e.acType)
-            ? '<span style="font-size:13px;font-weight:900;color:#FFFFFF;letter-spacing:.5px;font-family:\'Space Grotesk\',sans-serif;line-height:1;text-align:center">'+(e.acTypeCode||e.acType)+'</span>'
-            : '<span style="font-size:9px;color:rgba(255,255,255,.2)">—</span>')
-        + (blockStr
-            ? '<span style="font-size:13px;font-weight:800;color:#0F172A;font-family:\'Space Mono\',monospace;line-height:1;text-align:center;background:rgba(255,255,255,.92);border-radius:4px;padding:2px 6px">'+blockStr+'</span>'
-            : '')
-        + '<div class="'+_legDot.cls+'" title="'+_legDot.title+'" style="width:8px;height:8px"></div>'
-        + '</div>'
+        + rstAzulHTML(e, blockStr, _legDot)
         + '</div>';
     });
 
@@ -57909,8 +57974,34 @@ function _ecColaDelMesAnteriorSeQueda(r, todas, nuevas){
   if(!delDia.length) return true;
   return delDia.some(function(e){ return e.type==='flight' && e.crossesMidnight; });
 }
+/* MATRÍCULA, PUERTA, STAND y PASAJEROS (panel lateral de eCrews, ecrews-panel.js). Sólo
+   vienen los de hoy y mañana, así que al reimportar el mes se conservan los que ya había. */
+var _EC_CERCA = ['reg','gate','stand','pax','paxReal'];
+function _ecNumV(f){ return String(f||'').toUpperCase().replace(/^[A-Z]{2}(?=\d)/,'').replace(/^0+/,''); }
+window._ecNumV = _ecNumV;   // la ficha y el logbook viven en otro bloque
+function _ecMismoVuelo(a, b){
+  return a.date===b.date && _ecNumV(a.flightNum||a.num)===_ecNumV(b.flightNum||b.num) && (!a.dep || !b.dep || pilotosMismoApt(a.dep, b.dep));
+}
+function _ecConservaCerca(nuevas, viejas){
+  (nuevas||[]).forEach(function(e){
+    if(!e || e.type!=='flight') return;
+    var v = (viejas||[]).filter(function(x){ return x && x.type==='flight' && (x.reg||x.stand||x.gate||x.pax) && _ecMismoVuelo(x, e); })[0];
+    if(v) _EC_CERCA.forEach(function(k){ if(e[k]===undefined && v[k]!==undefined) e[k]=v[k]; });
+  });
+}
+function _ecPegaCerca(nuevas, cerca){
+  (Array.isArray(cerca)?cerca:[]).forEach(function(c){
+    var e = (nuevas||[]).filter(function(x){ return x && x.type==='flight' && _ecMismoVuelo(c, x); })[0];
+    if(!e) return;
+    if(/^[A-Z0-9-]{4,8}$/.test(c.reg||'')) e.reg=c.reg;
+    if(/^[A-Z0-9]{1,5}$/.test(c.gate||''))  e.gate=c.gate;
+    if(/^[A-Z0-9]{1,5}$/.test(c.stand||'')) e.stand=c.stand;
+    if(c.pax>0 && c.pax<1000){ e.pax=c.pax; e.paxReal=!!c.paxReal; }
+  });
+}
 function _ecApplyMonthReplace(parsedMonth, month){
   rstLoad();
+  _ecConservaCerca(parsedMonth, RST.entries);
   // Días que eCrews reporta en este resync → eCrews es la FUENTE DE VERDAD de ESE día.
   var _ecDays = {}; (parsedMonth||[]).forEach(function(e){ if(e.date) _ecDays[e.date]=true; });
   RST.entries = (RST.entries||[]).filter(function(r){
@@ -58312,6 +58403,7 @@ function _ecAplicaMes(roster, month, silencioso){
   // El periodo de eCrews DESBORDA al mes siguiente (p.ej. junio llega al 02/07) →
   // quedarnos SOLO con los días del mes pedido (si no, vuelos de julio entran en junio).
   var parsedMonth = parsedAll.filter(function(e){ return e.date && e.date.slice(0,7)===month; });
+  _ecPegaCerca(parsedMonth, roster.VuelosCerca);
   var diff = _ecDiffMonth(parsedMonth, month);  // 1) calcular cambios (solo del mes)
   _ecApplyMonthReplace(parsedMonth, month);      // 2) eCrews = fuente de verdad (conserva lo manual)
   /* El ↻ automático antes de despegar (post-it del callsign) no levanta la hoja
@@ -58347,6 +58439,26 @@ window.ecResyncSilencioso = function(month){
   .then(function(ok){ if (t) clearTimeout(t); return ok; });
 };
 
+/* La FOTO de eCrews para quien no tiene ninguna: se pide en el ↻, tres intentos como mucho
+   (hay quien no tiene foto en eCrews). Quien quita la suya no la vuelve a recibir. */
+function _ecFotoN(){ try{ return +localStorage.getItem('pilotos_foto_ecrews_n')||0; }catch(e){ return 9; } }
+function _ecQuiereFoto(){
+  try{ var P=window.PilotProfile; return !!(P && P.setFoto && !P.foto() && !P.get('fotoEcrews') && _ecFotoN()<3); }catch(e){ return false; }
+}
+function _ecPonFoto(durl){
+  try{
+    if(!_ecQuiereFoto()) return;
+    localStorage.setItem('pilotos_foto_ecrews_n', String(_ecFotoN()+1));
+    if(!/^data:image\/jpeg;base64,/.test(durl||'')) return;
+    var bin=atob(durl.split(',')[1]), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+    window.PilotProfile.setFoto(new Blob([u],{type:'image/jpeg'})).then(function(){
+      window.PilotProfile.save({ fotoEcrews:'1' });
+      if(typeof window.updateUserAvatar==='function') window.updateUserAvatar(window.currentUser||{});
+      if(typeof showToast==='function') showToast(_ecT('Foto de perfil traída de eCrews · cámbiala en Mi perfil'),'success');
+    }).catch(function(){});
+  }catch(e){}
+}
+
 // Sincroniza el mes en vista sin preguntar (reutiliza sesión). NEEDS_LOGIN → credenciales.
 window.ecResyncMonth = function(month, _reint){
   /* Una conexión de eCrews en marcha manda sobre esto (#KZFX3): lanzar un
@@ -58375,7 +58487,7 @@ window.ecResyncMonth = function(month, _reint){
   fetch(_ecApiBase()+'/api/ecrews/resync', {
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+_ecApiTok()},
-    body: JSON.stringify({ month: month })
+    body: JSON.stringify({ month: month, foto: _ecQuiereFoto() })
   })
   .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, j:j }; }); })
   .then(function(res){
@@ -58402,6 +58514,7 @@ window.ecResyncMonth = function(month, _reint){
     }
     if(res.j.status === 'COMPLETE' && res.j.roster){
       try{ if(res.j.trial) pilotosPruebaRoster(res.j.trial); }catch(e){}
+      _ecPonFoto(res.j.roster.FotoPerfil);
       /* Huso sin saber (#ZN22A): aplicarlo sería guardar el mes dos horas corrido
          en silencio. Se abre la hoja con la pregunta y el mes ya descargado; el
          piloto contesta una vez y el ↻ ya no vuelve a preguntar. */
@@ -60227,6 +60340,7 @@ window.ldECrewsConfirm = function(){
   // El resync ya limpió y muestra su propio resumen → aquí no se repite.
   var _ecImpMonth=null, _ecImpDiff=null;
   if(!_isResync){
+    _ecConservaCerca(_ecParsedEntries, RST.entries);
     _ecImpMonth = (_ecParsedEntries && _ecParsedEntries.length && _ecParsedEntries[0].date) ? _ecParsedEntries[0].date.slice(0,7) : null;
     if(_ecImpMonth && typeof _ecDiffMonth==='function'){ try{ _ecImpDiff=_ecDiffMonth(_ecParsedEntries, _ecImpMonth); }catch(e){} }
     var _manda=_ecDiasQueManda(_ecParsedEntries), _impDays={};
@@ -60274,7 +60388,7 @@ window.ldECrewsConfirm = function(){
           _chg = true;
         }
       }
-      ['blockH','dutyH','checkin','checkout','start','end','times','debrief','arr_time','invasionEnd','delay','dutyCode','acType','acTypeCode','lineCheck','picus','flexiPaid'].forEach(function(f){
+      ['blockH','dutyH','checkin','checkout','start','end','times','debrief','arr_time','invasionEnd','delay','dutyCode','acType','acTypeCode','lineCheck','picus','flexiPaid','reg','gate','stand','pax','paxReal'].forEach(function(f){
         if(e[f]!==undefined && e[f]!=='' && ex[f]!==e[f]){ ex[f]=e[f]; _chg=true; }
       });
       // Horas de actividades NO-vuelo (standby/off/training) — las de vuelo ya las gestiona el bloque de categoría.
@@ -60322,6 +60436,7 @@ window.ldECrewsConfirm = function(){
       // `acType` (el campo del logbook) NO se toca desde aquí: ver el comentario del
       // post-proceso del informe en _ecParseSchedulerEvents.
       if(e.acTypeCode)  entry.acTypeCode  = e.acTypeCode;
+      _EC_CERCA.forEach(function(k){ if(e[k]!==undefined) entry[k]=e[k]; });   // matrícula, puerta, stand, pasajeros
       if(e.crossesMidnight) entry.crossesMidnight = true; // cruce de medianoche (tercios + continuación)
     } else {
       entry.code = e.code;

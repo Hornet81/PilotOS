@@ -49,6 +49,8 @@
     /* '2' = `ecHuso` contestado con la pregunta nueva (la hora de salida de un vuelo).
        Una respuesta 'base'/'local' sin esto es de la pregunta vieja y no manda. */
     ecHusoV: '',
+    /* '1' = la foto ya se trajo de eCrews, o el piloto quitó la suya: no volver a ponerla. */
+    fotoEcrews: '',
     /* CARGOS en la compañía: TRI · TRE · LSC · GRI, varios a la vez. De aquí sale
        el rol que se PRESELECCIONA al traerse una sesión de simulador del roster:
        hasta tenerlo, un TRI/TRE que IMPARTE cobraba sus simuladores como ALUMNO
@@ -333,7 +335,7 @@
   function ppQuitarFoto() {
     return _avDel('foto').then(function () {
       _fotoCache = null;
-      ppSave({ tieneFoto: false });
+      ppSave({ tieneFoto: false, fotoEcrews: '1' });
       ppMediaPush('foto', '');
       return true;
     });

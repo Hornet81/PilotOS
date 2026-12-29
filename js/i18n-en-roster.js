@@ -853,6 +853,7 @@
   /* Las guardias del año (Beta.1023): el número grande pasa a ser DÍAS y se
      añade el reparto por mes. */
   window.pilotosI18nAdd('en', {
+    "Foto de perfil traída de eCrews · cámbiala en Mi perfil": "Profile photo imported from eCrews · change it in My profile",
     "Días de guardia · te sacaron": "Standby days · called out",
     "Guardias · por mes": "Standby · by month",
     "te sacaron": "called out",
