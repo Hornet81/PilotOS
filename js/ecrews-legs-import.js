@@ -177,19 +177,30 @@
   }
 
   // ── ¿esta leg ya está en el logbook? ───────────────────────────────────────
-  // Se compara por fecha + ruta (en ICAO, que es como se guarda) y, si lo hay,
-  // por número de vuelo. Sin esto, reimportar un mes duplicaría el logbook.
-  function yaEsta(l) {
-    if (!window.ldEntries) return false;
+  // Devuelve LA entrada (o null). Manda el nº de vuelo; sin nº comparable (un callsign,
+  // un papel antiguo), la ruta. Dos números comerciales DISTINTOS no son el mismo vuelo
+  // aunque la ruta coincida (dos veces a Oporto el mismo día).
+  function laQueEsta(l) {
+    if (!window.ldEntries) return null;
     var d = icao(l.dep), a = icao(l.arr);
-    var num = String(l.flightNum || '').replace(/^VY/, '');
-    return ldEntries.some(function (e) {
-      if (!e || e.date !== l.date) return false;
-      var en = String(e.flight || '').replace(/^VY/, '');
-      if (num && en && num === en) return true;
-      return icao(e.dep) === d && icao(e.arr) === a;
+    var N = window.ldNumVuelo || function (x) { return String(x || '').replace(/\D/g, ''); };
+    var num = N(l.flightNum), porRuta = null, porNum = null;
+    ldEntries.forEach(function (e) {
+      if (!e || e.date !== l.date) return;
+      var en = N(e.flight), ruta = icao(e.dep) === d && icao(e.arr) === a;
+      if (num && en) {
+        // Si el mismo vuelo está dos veces, la completada antes que el borrador.
+        if (num === en && (!porNum || pendiente(porNum))) porNum = e;
+        return;
+      }
+      if (ruta && !porRuta) porRuta = e;
     });
+    return porNum || porRuta;
   }
+  function pendiente(e) { return !!(e && typeof window.ldBorradorPend === 'function' && window.ldBorradorPend(e)); }
+  /* 'si' = está con sus horas · 'borrador' = se sembró del roster y le faltan: traerlo de
+     eCrews lo COMPLETA, no añade otro · '' = no está. */
+  function estado(l) { var e = laQueEsta(l); return !e ? '' : (pendiente(e) ? 'borrador' : 'si'); }
 
   // ── Avión: tipo y MOTOR a partir de la matrícula ───────────────────────────
   // eCrews da un código comercial ('32Q', '32A') y NUNCA el motor. La app ya trae una
@@ -612,7 +623,7 @@
       // una leg DHC es un vuelo como pasajero, no horas del piloto.
       LEGS.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
       SEL = {};
-      LEGS.forEach(function (l) { SEL[legKey(l)] = !yaEsta(l) && !l.isPositioning; });
+      LEGS.forEach(function (l) { SEL[legKey(l)] = estado(l) !== 'si' && !l.isPositioning; });
       simsDelTramo(ULTIMA);
       SIMS.forEach(function (x) { SEL[x.key] = !x.ya; });
       render();
@@ -746,7 +757,7 @@
       var dd = f.slice(8, 10) + '/' + f.slice(5, 7);
       h += '<div style="font-family:\'Space Mono\',monospace;font-size:10px;letter-spacing:1.3px;color:' + t.acc + ';font-weight:700;margin:16px 0 7px;opacity:.8">' + dd + '</div>';
       dias[f].forEach(function (l) {
-        var k = legKey(l), dup = yaEsta(l), on = !!SEL[k];
+        var k = legKey(l), est = estado(l), dup = est === 'si', on = !!SEL[k];
         var bg = on ? t.cardOn : t.cardOff;
         var bd = on ? t.cardOnLine : t.cardLine;
         h += '<div onclick="ldECrewsLegsToggle(\'' + k.replace(/'/g, "\\'") + '\')" style="background:' + bg + ';border:1px solid ' + bd + ';border-radius:11px;padding:10px 12px;margin-bottom:7px;cursor:pointer;display:flex;align-items:center;gap:11px' + (dup && !on ? ';opacity:.62' : '') + '">' +
@@ -756,6 +767,7 @@
           l.flightNum + ' <span style="color:' + t.sub + '">' + l.dep + '–' + l.arr + '</span>' +
           (l.isPositioning ? ' <span style="background:' + t.warnBg + ';color:' + t.warn + ';font-size:9px;padding:1px 5px;border-radius:4px;letter-spacing:.5px">PASAJERO</span>' : '') +
           (dup ? ' <span style="background:' + t.chipBg + ';color:' + t.chipTxt + ';font-size:9px;padding:1px 5px;border-radius:4px">YA ESTÁ</span>' : '') +
+          (est === 'borrador' ? ' <span data-eclg-borr style="background:' + t.chipBg + ';color:' + t.chipTxt + ';font-size:9px;padding:1px 5px;border-radius:4px" data-i18n-en="COMPLETES DRAFT">COMPLETA EL BORRADOR</span>' : '') +
           '</div>' +
           '<div style="font-family:\'Space Mono\',monospace;font-size:10.5px;color:' + t.faint + ';margin-top:3px">' +
           (l.std_actual || l.std || '--:--') + ' → ' + (l.sta_actual || l.sta || '--:--') + ' z' +
@@ -818,12 +830,13 @@
       libres = Math.max(0, (window.PLAN_FREE_LOGBOOK_LIMIT || 25) - ldRealEntryCount());
     }
 
-    var n = 0, tope = false;
+    var n = 0, nComp = 0, tope = false;
     elegidas.forEach(function (l) {
-      if (n >= libres) { tope = true; return; }
+      var previa = laQueEsta(l);
+      if (!previa && n - nComp >= libres) { tope = true; return; }
       var dep = icao(l.dep), arr = icao(l.arr);
       var av = avionDe(l);
-      ldEntries.unshift({
+      var nueva = {
         id: ldGenDeterministicId('EC', l.date, dep, arr, l.std || l.std_actual || ''),
         // ★ CONTRATO: sin savedAt de AHORA el vuelo entra en local y NO sale nunca del
         //   dispositivo — ldDeltaPush sólo sube lo que tenga savedAt > último sync.
@@ -852,7 +865,22 @@
         cm2: rol === 'CPT' ? '' : yo,
         positioning: !!l.isPositioning,
         isPositioning: !!l.isPositioning
-      });
+      };
+      if (!previa) ldEntries.unshift(nueva);
+      else {
+        /* Ya hay una entrada de ESTE vuelo: nunca se añade otra. Si es un borrador del
+           roster, eCrews pone lo que sabe (horas de calzos, bloque, avión); lo demás —y
+           todo, si ya estaba completada— sólo rellena huecos: lo que escribió el piloto
+           no se toca. */
+        if (pendiente(previa)) {
+          ['sched_out', 'sched_in', 'atd', 'ata', 'aobt', 'aibt', 'block', 'reg'].forEach(function (k) { if (nueva[k]) previa[k] = nueva[k]; });
+          if (nueva.reg && nueva.acType) { previa.acType = nueva.acType; if (nueva.engine) previa.engine = nueva.engine; }
+          if (nueva.atd) previa.source = 'ECREWS';
+        }
+        window.ldRellenaHuecos(previa, nueva);
+        previa.savedAt = nueva.savedAt;
+        nComp++;
+      }
       // Sólo se escribe en la base de matrículas lo que ella NO sabía. Llamar a
       // ldAcDbSet(reg, tipo) sin motor guarda engine:'' y le BORRA el motor a una
       // matrícula que la app ya traía de fábrica.
@@ -865,7 +893,7 @@
     var nSim = 0;
     if (typeof window.ldSimEntradaDeRoster === 'function') {
       simsElegidas.forEach(function (x) {
-        if (n + nSim >= libres) { tope = true; return; }
+        if (n - nComp + nSim >= libres) { tope = true; return; }
         ldEntries.unshift(window.ldSimEntradaDeRoster(x.sv, x.date, x.code, x.rol));
         nSim++;
       });

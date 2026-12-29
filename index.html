@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1417">
+  <meta name="version" content="Estable.1418">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1417","builtAt":"2026-12-29T13:57:36Z","commit":"f610383","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1418","builtAt":"2026-12-29T15:02:37Z","commit":"ada55e3","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -27837,7 +27837,40 @@ function ldEntryCompleteness(e) {
   return fields.reduce(function(n, f) { return n + (e[f] ? 1 : 0); }, 0);
 }
 
+/* Un borrador del roster SIN volar (sin calzos) cuyo mismo vuelo ya está completado en
+   otra entrada: sobra. Pasaba al traer de eCrews un día que ya se había sembrado desde
+   el roster (29-dic-2026): 7 sectores donde había 4. Se quita el borrador, y lo que
+   tuviera escrito (tripulación, notas…) pasa a los huecos de la buena. */
+function ldBorradorPend(e){ return !!e && e.source==='ROSTER-DRAFT' && !(e.atd||e.aobt) && !!(e.dep||e.arr); }
+function ldNumVuelo(x){ var m=String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'').match(/^[A-Z]{0,3}?0*(\d{1,5})$/); return m?m[1]:''; }
+function ldApt(c){ c=String(c||'').toUpperCase().replace('*',''); try{ return pilotosIcao(c)||c; }catch(e){ return c; } }
+function ldRellenaHuecos(e, de){
+  Object.keys(de).forEach(function(k){
+    if(k==='id'||k==='source'||k==='savedAt'||de[k]==null||de[k]==='') return;
+    if(e[k]==null||e[k]==='') e[k]=de[k];
+  });
+}
+function ldFundeBorradores(){
+  var hechos={}, fuera=[];
+  ldEntries.forEach(function(e){
+    if(!e||ldBorradorPend(e)||!(e.atd||e.aobt)) return;
+    var n=ldNumVuelo(e.flight); if(n) hechos[[e.date,n,ldApt(e.dep),ldApt(e.arr)].join('|')]=e;
+  });
+  ldEntries.forEach(function(e){
+    if(!ldBorradorPend(e)) return;
+    var n=ldNumVuelo(e.flight), b=n&&hechos[[e.date,n,ldApt(e.dep),ldApt(e.arr)].join('|')];
+    if(!b||b.id===e.id) return;
+    ldRellenaHuecos(b,e); b.savedAt=new Date().toISOString(); fuera.push(e.id);
+  });
+  if(!fuera.length) return false;
+  ldEntries=ldEntries.filter(function(e){ return !e||fuera.indexOf(e.id)<0; });
+  ldDelMark(fuera);
+  return true;
+}
+try{ window.ldBorradorPend=ldBorradorPend; window.ldRellenaHuecos=ldRellenaHuecos; window.ldNumVuelo=ldNumVuelo; }catch(e){}
+
 function ldDeduplicateEntries() {
+  ldFundeBorradores();
   var byKey = {};
   ldEntries.forEach(function(e) {
     var k = ldContentKey(e); if (!k) return;
@@ -28216,6 +28249,7 @@ window._utcClock = setInterval(function(){
 function ldLoad(){
   try{ ldEntries=JSON.parse(localStorage.getItem(LD_KEY)||'[]'); }
   catch(e){ ldEntries=[]; }
+  try{ if(ldFundeBorradores()) ldSaveData(); }catch(e){ console.warn('[Logbook] borradores', e); }
   ldFiltered=ldEntries.slice();
 }
 function ldSaveData(){
