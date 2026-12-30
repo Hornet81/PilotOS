@@ -5,6 +5,13 @@
 (function(){
   if (typeof window.pilotosI18nAdd !== 'function') return;
   window.pilotosI18nAdd('en', {
+    /* SkyView › aviso del ↻ (30-dic-2026) */
+    "Actualizado a las {0}z": "Updated at {0}z",
+    "hay datos nuevos": "new data",
+    "Actualizado solo en parte": "Only partly updated",
+    "algún dato no ha llegado": "some data did not arrive",
+    "No se ha podido actualizar": "Could not update",
+    "se mantienen los datos anteriores": "keeping the previous data",
     /* SkyView › MAPAS › EN RUTA (30-nov-2026) */
     "VIENTO/TEMP": "WIND/TEMP",
     "SAL": "DEP",

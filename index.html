@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1418">
+  <meta name="version" content="Estable.1419">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1418","builtAt":"2026-12-29T15:02:37Z","commit":"ada55e3","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1419","builtAt":"2026-12-30T05:13:00Z","commit":"4a1d3170","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -38749,6 +38749,41 @@ function _openMeteoToTaf(icao, d) {
   return icao+' '+p2(d0)+p2(h)+'00Z '+p2(d0)+p2(h)+'/'+p2(d1)+p2(h)+'\n     '+windDir+(windSpd<10?'0'+windSpd:windSpd)+'KT 9999 '+sky+'\n     BECMG '+p2(d0)+p2((h+6)%24)+'/'+p2(d0)+p2((h+8)%24)+' '+sky;
 }
 
+/* ★ QUÉ HA PASADO DE VERDAD con cada descarga de SkyView (30-dic-2026).
+   El ↻ no decía nada: con buena red el giro duraba milisegundos, y si la petición FALLABA
+   el BRIEF estrenaba hora igualmente. Cada descarga apunta aquí si el servidor contestó
+   (`ok`), una firma del contenido (para decir «sin cambios») y la hora de la última BUENA.
+   El respaldo de Open-Meteo NO cuenta como METAR/TAF recibido. */
+var SKY_RED = {};
+function _skyAnota(k, ic, ok, sig) {
+  var a = SKY_RED[k + ic] || {};
+  SKY_RED[k + ic] = { ok: ok, sig: ok ? sig : a.sig, at: ok ? Date.now() : a.at };
+}
+function _skyFoto() { var f = {}; Object.keys(SKY_RED).forEach(function (k) { f[k] = SKY_RED[k].sig; }); return f; }
+function _skyHora(ms) { return ms ? new Date(ms).toISOString().slice(11, 16) + 'z' : '--:--z'; }
+/* El giro se ve siempre: como poco 700 ms, aunque la red conteste antes. */
+function _skyMin(p) { return Promise.all([p, new Promise(function (r) { setTimeout(r, 700); })]).then(function (x) { return x[0]; }); }
+/* Aviso del ↻. Va colgado de <body>: dentro de SkyView un fixed se rompe con los transform. */
+function skyAvisoRed(foto, tipos, icaos) {
+  var fallos = 0, total = 0, cambia = false;
+  tipos.forEach(function (k) { icaos.forEach(function (ic) {
+    var e = SKY_RED[k + ic]; if (!e) return;
+    total++; if (!e.ok) fallos++; else if (e.sig !== foto[k + ic]) cambia = true;
+  }); });
+  var mal = !total || fallos === total;
+  var txt = mal ? 'No se ha podido actualizar · se mantienen los datos anteriores'
+    : fallos ? 'Actualizado solo en parte · algún dato no ha llegado'
+    : cambia ? 'Actualizado a las ' + _skyHora(Date.now()) + ' · hay datos nuevos'
+    : 'Actualizado a las ' + _skyHora(Date.now()) + ' · sin cambios';
+  var col = mal ? '#FF6B85' : fallos ? '#FFB020' : '#2BE5A0';
+  var el = document.getElementById('sky-aviso');
+  if (!el) { el = document.createElement('div'); el.id = 'sky-aviso'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:99990;width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:11px 16px;border-radius:14px;background:#0E1828;border:1px solid ' + col + ';box-shadow:0 8px 26px rgba(0,0,0,.45);color:#EDF4FF;font:600 13px/1.35 "Space Grotesk",sans-serif;pointer-events:none';
+  el.innerHTML = '<span style="color:' + col + ';font-size:15px">' + (mal || fallos ? '⚠' : '✓') + '</span><span></span>';
+  el.lastChild.textContent = txt;
+  clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = 'none'; }, mal || fallos ? 5000 : 3200);
+}
+
 async function fetchLiveMetar(icao) {
   // Sin aeropuerto todavía ("--", vacío): no se pide nada.
   if (!/^[A-Za-z0-9]{3,4}$/.test(String(icao || ''))) return null;
@@ -38757,12 +38792,17 @@ async function fetchLiveMetar(icao) {
     var ctrl = new AbortController(); var t = setTimeout(function(){ctrl.abort();},5000);
     var r = await fetch(_wxUrl() + '/api/wx/metar/' + icao, {signal:ctrl.signal});
     clearTimeout(t);
-    if (r.ok) { var d = await r.json(); var res = parseMetarObj(d && d[0]); if (res) return res; }
-  } catch {}
+    if (!r.ok) _skyAnota('metar', icao, false);
+    else { var d = await r.json(); var res = parseMetarObj(d && d[0]); _skyAnota('metar', icao, true, (res && res.raw) || ''); if (res) return res; }
+  } catch { _skyAnota('metar', icao, false); }
   // Fallback: open-meteo.com (no CORS)
   var om = await _fetchOpenMeteo(icao);
-  return _openMeteoToMetar(icao, om);
+  var est = _openMeteoToMetar(icao, om);
+  if (est) est.est = true;   // estimación de modelo: nunca pisa un METAR real (ver _skyMejor)
+  return est;
 }
+/* Si la descarga falla, el respaldo estimado no sustituye al METAR real que ya había. */
+function _skyMejor(prev, nuevo) { return (nuevo && nuevo.est && prev && prev.raw && !prev.est) ? prev : nuevo; }
 try { window.fetchLiveMetar = fetchLiveMetar; } catch(e){}
 /* ⚠️ `fetchLiveNotams` NO estaba exportada, y ARIA vive en OTRO bloque <script>: allí
    `typeof fetchLiveNotams` era 'undefined' SIEMPRE. `_ariaNotamsAp` empieza con un
@@ -38785,8 +38825,11 @@ async function fetchLiveTaf(icao) {
     var ctrl = new AbortController(); var t = setTimeout(function(){ctrl.abort();},5000);
     var r = await fetch(_wxUrl() + '/api/wx/taf/' + icao, {signal:ctrl.signal});
     clearTimeout(t);
-    if (r.ok) { var d = await r.json(); var taf = (d && d[0] && d[0].rawTAF) || ''; if (taf) return taf; }
-  } catch {}
+    if (!r.ok) _skyAnota('taf', icao, false);
+    else { var d = await r.json(); var taf = (d && d[0] && d[0].rawTAF) || ''; _skyAnota('taf', icao, true, taf); if (taf) return taf; }
+  } catch { _skyAnota('taf', icao, false); }
+  // Falló y ya teníamos un TAF real: se conserva
+  if (SKY_RED['taf' + icao] && !SKY_RED['taf' + icao].ok && SKY_RED['taf' + icao].sig) return SKY_RED['taf' + icao].sig;
   // Fallback: open-meteo.com (no CORS)
   var om = await _fetchOpenMeteo(icao);
   return _openMeteoToTaf(icao, om);
@@ -38827,7 +38870,7 @@ async function fetchLiveNotams(icao) {
     const t = localStorage.getItem('cafi_auth_token');
     if (!t) return [];
     const r = await fetch(_wxUrl() + '/api/wx/notam/' + icao, { headers: { 'Authorization': 'Bearer ' + t } });
-    if (!r.ok) { NOTAM_META_BY_ICAO[icao] = { source: null, stale: true, ageH: null, httpError: r.status }; return []; }
+    if (!r.ok) return _notamFallo(icao, r.status);
     var _ageRaw = r.headers.get('X-Notam-Age-H');
     NOTAM_META_BY_ICAO[icao] = {
       source: r.headers.get('X-Notam-Source') || null,
@@ -38839,8 +38882,18 @@ async function fetchLiveNotams(icao) {
       at: Date.now()
     };
     const d = await r.json();
-    return Array.isArray(d) ? d : [];
-  } catch { NOTAM_META_BY_ICAO[icao] = { source: null, stale: true, ageH: null }; return []; }
+    const lista = Array.isArray(d) ? d : [];
+    _skyAnota('notam', icao, true, JSON.stringify(lista.map(function (n) { return [n.id, n.number, n.raw || n.text]; })));
+    return lista;
+  } catch { return _notamFallo(icao); }
+}
+/* Falló la descarga: se CONSERVAN los NOTAMs que ya había (antes se borraban) con su hora
+   real, y `stale` enciende el aviso de «no se ha podido verificar la vigencia». */
+function _notamFallo(icao, http) {
+  var a = NOTAM_META_BY_ICAO[icao];
+  NOTAM_META_BY_ICAO[icao] = { source: null, stale: true, ageH: null, httpError: http, at: a && a.at };
+  _skyAnota('notam', icao, false);
+  try { return NOTAMS_BY_ICAO[icao] || []; } catch (e) { return []; }
 }
 /* Texto del aviso cuando la fuente no es de fiar. */
 function notamStaleMsg(icaos) {
@@ -43105,11 +43158,14 @@ function TabBrief(_ref21) {
   function doRefresh() {
     if (loadingRef.current) return;
     loadingRef.current = true; setLoading(true);
-    Promise.resolve(typeof window.__skyLoadWx === 'function' ? window.__skyLoadWx() : false)
+    const foto = _skyFoto();
+    _skyMin(Promise.resolve(typeof window.__skyLoadWx === 'function' ? window.__skyLoadWx() : false))
       .catch(function () { return false; })
       .then(function () {
         loadingRef.current = false; setLoading(false);
-        try { setLastUpd(window.__skyWxLoadedAt || Date.now()); } catch (e) { setLastUpd(Date.now()); }
+        // Sin `|| Date.now()`: si no ha llegado nada, la hora NO se estrena.
+        setLastUpd(window.__skyWxLoadedAt || null);
+        skyAvisoRed(foto, ['metar', 'taf', 'notam'], [iataToIcao(leg.dep) || leg.dep, iataToIcao(leg.arr) || leg.arr]);
       });
   }
   refreshRef.current = doRefresh;
@@ -44878,7 +44934,12 @@ function TabMeteoV2(_refM2){
   const _pd=useState(0), pullDist=_pd[0], setPullDist=_pd[1];
   const _sk=useState(false), stripStuck=_sk[0], setStripStuck=_sk[1];   // ¿la tira de cabecera está pegada arriba?
   const _apn=useState(0), setApn=_apn[1];   // tick para re-render al resolver el nombre del aeropuerto desde la BD
-  const rootRef=useRef(null), refreshRef=useRef(null), pullRef=useRef(0), stripRef=useRef(null);
+  const rootRef=useRef(null), refreshRef=useRef(null), pullRef=useRef(0), stripRef=useRef(null), loadingRef=useRef(false);
+  /* El ↻ de WX sólo recargaba METAR/TAF: ATIS, viento, horas, ruta y SIGMET se quedaban con
+     su caché de 5-30 min. `forzado` caduca esas cachés y `pide` vuelve a lanzar sus efectos. */
+  const _pi=useState(0), pide=_pi[0], setPide=_pi[1];
+  const forzado=useRef(0);
+  function vale(e,ttl){ return !!e&&(e._t||0)>=forzado.current&&(Date.now()-(e._t||0))<ttl; }
   const nowUtc=new Date().toISOString().slice(11,16);
   const ICAO=function(c){ return iataToIcao(c)||c; };
 
@@ -44907,7 +44968,7 @@ function TabMeteoV2(_refM2){
     const ic=cur.icao;
     const a=_wxLatLon(ic);
     if(!a) return;
-    if(fcStore[ic]&&(Date.now()-(fcStore[ic]._t||0))<1800000) return; // cache 30 min
+    if(vale(fcStore[ic],1800000)) return; // cache 30 min
     const url="https://api.open-meteo.com/v1/forecast?latitude="+(+a.lat).toFixed(4)+"&longitude="+(+a.lon).toFixed(4)+"&minutely_15=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn&timezone=UTC&forecast_days=2";
     fetch(url).then(function(r){return r.ok?r.json():Promise.reject();}).then(function(d){
       const M=d&&d.minutely_15; if(!M||!M.time||!M.wind_speed_10m) return;
@@ -44917,29 +44978,30 @@ function TabMeteoV2(_refM2){
         pts.push({lab:labs[k],spd:Math.round(M.wind_speed_10m[idx]||0),dir:Math.round(M.wind_direction_10m[idx]||0),gust:Math.round(M.wind_gusts_10m[idx]||0)}); }
       if(pts.length>=2){ setFcStore(function(s){ const n=Object.assign({},s); n[ic]={pts:pts,_t:Date.now()}; return n; }); }
     }).catch(function(){});
-  }, [cur.icao]);
+  }, [cur.icao,pide]);
 
   // ── ATIS (D-ATIS): texto + pista en servicio (backend proxy atis.guru) ──
   useEffect(function(){
     const ic=cur.icao;
     if(!ic) return;
-    if(atisStore[ic]&&(Date.now()-(atisStore[ic]._t||0))<300000) return; // cache 5 min
+    if(vale(atisStore[ic],300000)) return; // cache 5 min
     fetchLiveAtis(ic).then(function(d){
       // Si el backend falla/404 o no hay ATIS, guardamos sentinela para no quedarnos en "Cargando…"
       const data=d||{station:ic,available:false,cards:[],depRwy:[],arrRwy:[],rwy:[],rwyInUse:null};
       data._t=Date.now();
-      setAtisStore(function(p){ const n=Object.assign({},p); n[ic]=data; return n; });
+      // Si falla y ya había uno, se conserva el que había (su antigüedad se sigue mirando aparte)
+      setAtisStore(function(p){ const n=Object.assign({},p); n[ic]=(!d&&p[ic]&&p[ic].available)?Object.assign({},p[ic],{_t:data._t}):data; return n; });
     }).catch(function(){
       setAtisStore(function(p){ const n=Object.assign({},p); n[ic]={station:ic,available:false,cards:[],depRwy:[],arrRwy:[],rwy:[],rwyInUse:null,_t:Date.now()}; return n; });
     });
-  }, [cur.icao]);
+  }, [cur.icao,pide]);
 
   // ── Previsión por horas (Open-Meteo, próximas ~10 h) del aeropuerto activo ──
   useEffect(function(){
     const ic=cur.icao;
     const a=_wxLatLon(ic);
     if(!a) return;
-    if(hourlyStore[ic]&&(Date.now()-(hourlyStore[ic]._t||0))<1800000) return; // cache 30 min
+    if(vale(hourlyStore[ic],1800000)) return; // cache 30 min
     const url="https://api.open-meteo.com/v1/forecast?latitude="+(+a.lat).toFixed(4)+"&longitude="+(+a.lon).toFixed(4)+"&hourly=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,cloud_cover&wind_speed_unit=kn&timezone=UTC&forecast_days=2";
     fetch(url).then(function(r){return r.ok?r.json():Promise.reject();}).then(function(d){
       const h=d&&d.hourly; if(!h||!h.time) return;
@@ -44961,12 +45023,12 @@ function TabMeteoV2(_refM2){
       }
       if(rows.length){ setHourlyStore(function(s){ const n=Object.assign({},s); n[ic]={rows:rows,_t:Date.now()}; return n; }); }
     }).catch(function(){});
-  }, [cur.icao]);
+  }, [cur.icao,pide]);
 
   // ── Viento + temperatura en ruta a FL de crucero (Open-Meteo niveles de presión, punto medio) ──
   useEffect(function(){
     const rk=(leg.dep||"")+"-"+(leg.arr||"");
-    if(routeWxStore[rk]&&(Date.now()-(routeWxStore[rk]._t||0))<1800000) return; // cache 30 min
+    if(vale(routeWxStore[rk],1800000)) return; // cache 30 min
     let mid; try{ mid=getRouteMidpoint(leg.dep,leg.arr); }catch(e){ return; }
     if(!mid) return;
     const LV=[{fl:100,hpa:700},{fl:180,hpa:500},{fl:240,hpa:400},{fl:300,hpa:300},{fl:340,hpa:250},{fl:390,hpa:200}];
@@ -44985,12 +45047,12 @@ function TabMeteoV2(_refM2){
       };
       setRouteWxStore(function(s){ const n=Object.assign({},s); n[rk]=data; return n; });
     }).catch(function(){});
-  }, [leg.dep,leg.arr,leg.cruiseFL]);
+  }, [leg.dep,leg.arr,leg.cruiseFL,pide]);
 
   // ── SIGMET/AIRMET de la ruta (airsigmet AWC, datos reales) ──
   useEffect(function(){
     const rk=(leg.dep||"")+"-"+(leg.arr||"");
-    if(sigStore[rk]&&(Date.now()-(sigStore[rk]._t||0))<900000) return; // cache 15 min
+    if(vale(sigStore[rk],900000)) return; // cache 15 min
     const base="https://aviationweather.gov/api/data/airsigmet?format=json&type=";
     Promise.all([
       fetch(base+"sigmet").then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}),
@@ -44998,7 +45060,7 @@ function TabMeteoV2(_refM2){
     ]).then(function(res){
       setSigStore(function(s){ const n=Object.assign({},s); n[rk]={sigmets:res[0]||[],airmets:res[1]||[],_t:Date.now()}; return n; });
     }).catch(function(){});
-  }, [leg.dep,leg.arr]);
+  }, [leg.dep,leg.arr,pide]);
 
   // Prefiere lo refrescado (wxStore/tafStore) sobre el dato live del padre → el pull-to-refresh actualiza también DEP/ARR
   function metarOf(ap){
@@ -45015,15 +45077,26 @@ function TabMeteoV2(_refM2){
   }
   function doRefresh(force){
     const list=airports.map(function(a){return a.icao;}).filter(function(v,i,arr){return v&&arr.indexOf(v)===i;});
-    setLoading(true);
-    Promise.all(list.map(function(ic){
+    if(loadingRef.current) return;
+    loadingRef.current=true; setLoading(true);
+    const foto=_skyFoto();
+    forzado.current=Date.now(); setPide(function(x){ return x+1; });
+    _skyMin(Promise.all(list.map(function(ic){
+      const previo=metarOf(airports.find(function(a){ return a.icao===ic; }));
       return Promise.all([
-        fetchLiveMetar(ic).then(function(d){ if(d) setWxStore(function(p){ const n=Object.assign({},p); n[ic]=d; return n; }); }).catch(function(){}),
+        fetchLiveMetar(ic).then(function(d){ if(d) setWxStore(function(p){ const n=Object.assign({},p); n[ic]=_skyMejor(previo,d); return n; }); }).catch(function(){}),
         fetchLiveTaf(ic).then(function(t){ if(t) setTafStore(function(p){ const n=Object.assign({},p); n[ic]=t; return n; }); }).catch(function(){})
       ]);
-    })).then(function(){ setLoading(false); });
+    }))).then(function(){ loadingRef.current=false; setLoading(false); if(force) skyAvisoRed(foto,["metar","taf"],list); });
   }
   refreshRef.current=doRefresh;
+  /* Al VOLVER a SkyView con WX abierto: la pestaña sigue montada y lo que se bajó con el ↻
+     manda sobre lo del padre, así que sin esto se quedaba el METAR de la vez anterior. */
+  useEffect(function(){
+    function vuelve(){ if(refreshRef.current) refreshRef.current(false); }
+    window.addEventListener("pilotos-skyview-shown",vuelve);
+    return function(){ window.removeEventListener("pilotos-skyview-shown",vuelve); };
+  },[]);
   // Fetch on-demand para ALT/custom (DEP/ARR ya vienen live del padre)
   useEffect(function(){
     if(cur.key==="dep"||cur.key==="arr") return;
@@ -45237,7 +45310,9 @@ function TabMeteoV2(_refM2){
           React.createElement("div",{style:{fontSize:22,fontWeight:700,color:sev.c,lineHeight:1,letterSpacing:".5px"}},ci.short),
           React.createElement("div",{style:{fontSize:10,color:T.tx2,marginTop:3,fontWeight:500}},ci.name)
         ),
-        React.createElement("button",{onClick:function(){refreshRef.current&&refreshRef.current(true);},title:"Actualizar METAR/TAF",style:{width:28,height:28,borderRadius:9,background:"transparent",border:"1px solid "+_rgba(sev.c,.4),color:sev.c,cursor:"pointer",fontSize:14,lineHeight:1,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,animation:loading?"spin .8s linear infinite":"none"}},"↻")
+        React.createElement("div",{style:{display:"flex",flexDirection:"column",alignItems:"center",gap:3,flexShrink:0}},
+          React.createElement("button",{onClick:function(){refreshRef.current&&refreshRef.current(true);},title:"Actualizar METAR/TAF",style:{width:28,height:28,borderRadius:9,background:"transparent",border:"1px solid "+_rgba(sev.c,.4),color:sev.c,cursor:"pointer",fontSize:14,lineHeight:1,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,animation:loading?"spin .8s linear infinite":"none"}},"↻"),
+          React.createElement("span",{style:{fontFamily:mono,fontSize:7.5,fontWeight:700,letterSpacing:".3px",color:loading?sev.c:T.tx3,lineHeight:1,whiteSpace:"nowrap"}},loading?"···":_skyHora((SKY_RED["metar"+cur.icao]||{}).at)))
       ),
       React.createElement("div",{style:{fontSize:11,lineHeight:1.5,color:T.tx1,marginTop:10}},summary),
       runwayRow,
@@ -45965,10 +46040,15 @@ function TabNotamV2(_refN2) {
       .concat(customAps.map(function (c) { return c.icao; }))
       .filter(function (v, i, arr) { return v && arr.indexOf(v) === i; });
     setLoading(true);
-    Promise.all(list.map(function (ic) {
+    const foto = _skyFoto();
+    const pet = Promise.all(list.map(function (ic) {
       if (!force && NOTAMS_BY_ICAO[ic] && NOTAMS_BY_ICAO[ic].length) return Promise.resolve();
       return fetchLiveNotams(ic).then(function (arr) { NOTAMS_BY_ICAO[ic] = (arr || []).map(function (x) { return Object.assign({}, x, { airport: ic }); }); }).catch(function () {});
-    })).then(function () { setLoading(false); setTk(function (t) { return t + 1; }); });
+    }));
+    (force ? _skyMin(pet) : pet).then(function () {
+      setLoading(false); setTk(function (t) { return t + 1; });
+      if (force) skyAvisoRed(foto, ['notam'], list);
+    });
   }
   refreshRef.current = doRefresh;
   useEffect(function () { doRefresh(false); }, [leg.dep, leg.arr]);
@@ -48358,7 +48438,11 @@ function SkyViewPilotOS() {
       const wx = {};
       if (dm) wx[_depIcao] = dm;
       if (am) wx[_arrIcao] = am;
-      if (Object.keys(wx).length) setLiveWeather(prev => Object.assign({}, prev, wx));
+      if (Object.keys(wx).length) setLiveWeather(prev => {
+        const n = Object.assign({}, prev);
+        Object.keys(wx).forEach(ic => { n[ic] = _skyMejor(prev[ic], wx[ic]); });
+        return n;
+      });
       const tf = {};
       if (dt) tf[_depIcao] = dt;
       if (at) tf[_arrIcao] = at;
@@ -48371,7 +48455,9 @@ function SkyViewPilotOS() {
       if (notams.length || _altIcaos.length) { NOTAMS_BY_LEG[_baseLeg.num] = notams; setTick(x => x + 1); }
       // Sello de "última actualización": lo lee el BRIEF para mostrarlo bajo el botón ↻.
       // Aquí, para que dé igual quién dispare la recarga (gesto, botón o entrada a la pestaña).
-      try { window.__skyWxLoadedAt = Date.now(); } catch (_e) {}
+      // Sólo si el servidor ha contestado de verdad: con la red caída la hora vieja es la buena.
+      const _okRed = ic => { const e = SKY_RED['metar' + ic]; return !!(e && e.ok); };
+      try { if (_okRed(_depIcao) && _okRed(_arrIcao)) window.__skyWxLoadedAt = Date.now(); } catch (_e) {}
       // Refresh Sky View home card with live data
       if ((dm || am) && window.refreshSkyViewCard) {
         window.refreshSkyViewCard(Object.assign({}, _baseLeg, {
