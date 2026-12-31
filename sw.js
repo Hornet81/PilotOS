@@ -1,7 +1,7 @@
 // PilotOS Service Worker
 // APP_VERSION lo reescribe scripts/stamp-version.js en cada deploy → cambia el
 // nombre del caché → los cachés de versiones viejas se borran al activar.
-const APP_VERSION = 'Estable.1422';
+const APP_VERSION = 'Estable.1425';
 
 const STATIC_CACHE  = 'pilotos-static-' + APP_VERSION;
 const FONT_CACHE    = 'pilotos-fonts-'  + APP_VERSION;
@@ -52,6 +52,8 @@ const PRECACHE_URLS = [
   'js/tutoriales.js',
   'js/mercados.js',
   'css/mercados.css',
+  'js/convenio-articulo.js',
+  'css/convenio-articulo.css',
   'js/finanzas.js',
   'css/finanzas.css',
   'fatiga/motor.js',
@@ -177,6 +179,7 @@ const API_OFFLINE_OK = [
   '/api/pay-profile',   // el perfil de nómina del piloto
   '/api/fixed-pattern', // patrón fijo del convenio
   '/api/user/plan',     // plan de la cuenta: sin él la app se cree caducada
+  '/api/convenio/articulo', // un artículo del convenio ya leído se relee sin red
   '/api/stats-layout'   // cómo tiene el piloto colocada su pantalla de stats
 ];
 function esApiOffline(url){
