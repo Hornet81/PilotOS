@@ -598,17 +598,17 @@
     var man = json('pilotos_pay_manual', {});
     if (esp != null) { man.esp = esp; man.nivel = ''; }
     if (nivel != null) man.nivel = nivel;
+    /* Elegido aquí a mano: se apunta el mes, para que mande sobre una nómina
+       ANTERIOR (has subido de nivel y aún no ha llegado la nómina nueva), pero no
+       sobre una posterior, que es un dato. Va ANTES de guardar: así sube a la nube. */
+    man.at = new Date().toISOString().slice(0, 7);
     var e = document.getElementById('pc_esp'), n = document.getElementById('pc_nivel');
     try {
       if (e && man.esp) { e.value = man.esp; if (root.pcOnEsp) root.pcOnEsp({ conservar: man.nivel || null, silencio: true }); }
       if (n && man.nivel) n.value = man.nivel;
-      if (man.esp && root.pcManualSave && e && e.value === man.esp) root.pcManualSave();
+      if (man.esp && root.pcManualSave && e && e.value === man.esp) root.pcManualSave(man.at);
       else localStorage.setItem('pilotos_pay_manual', JSON.stringify(man));
     } catch (x) { try { localStorage.setItem('pilotos_pay_manual', JSON.stringify(man)); } catch (y) {} }
-    /* Elegido aquí a mano: se apunta el mes, para que mande sobre una nómina
-       ANTERIOR (has subido de nivel y aún no ha llegado la nómina nueva), pero no
-       sobre una posterior, que es un dato. */
-    try { var m2 = json('pilotos_pay_manual', {}); m2.at = new Date().toISOString().slice(0, 7); localStorage.setItem('pilotos_pay_manual', JSON.stringify(m2)); } catch (z) {}
     render();
   };
   root.careerRender = render;

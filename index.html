@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1419">
+  <meta name="version" content="Estable.1421">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1419","builtAt":"2026-12-30T05:13:00Z","commit":"4a1d3170","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1421","builtAt":"2026-12-31T10:15:50Z","commit":"e0b1ab4","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -22859,7 +22859,10 @@ var PP_SYNC_AT = 'pilotos_pay_syncAt';
 function pcManualLoad(){
   try { return JSON.parse(lsGet(PC_MANUAL_KEY, '{}') || '{}') || {}; } catch(e){ return {}; }
 }
-function pcManualSave(){
+/* `marca` (AAAA-MM): el nivel lo ha elegido el piloto a mano ese mes y manda sobre
+   una nómina anterior (js/career.js). Guardar otra cosa —la jornada— no la borra
+   mientras especialidad y nivel sigan siendo los mismos. */
+function pcManualSave(marca){
   var esp = (document.getElementById('pc_esp')   || {}).value || '';
   var niv = (document.getElementById('pc_nivel') || {}).value || '';
   if (!esp) return;
@@ -22870,9 +22873,14 @@ function pcManualSave(){
      (#1JGIG), el que cubre los meses sin nómina ni roster, así que tiene que
      sobrevivir. Viaja con el resto: es igual de fijo. */
   var g = function(id){ var e = document.getElementById(id); return e ? e.value : ''; };
-  try { lsSet(PC_MANUAL_KEY, JSON.stringify({ esp: esp, nivel: niv,
+  try {
+    var ant = pcManualLoad(), nuevo = { esp: esp, nivel: niv,
          red: PC_STATE.red === 'si' ? 1 : 0,
-         redPct: parseFloat(g('pc_red_pct')) || 0 })); } catch(e){}
+         redPct: parseFloat(g('pc_red_pct')) || 0 };
+    var at = typeof marca === 'string' ? marca : (ant.at && ant.esp === esp && String(ant.nivel) === String(niv) ? ant.at : '');
+    if (at) nuevo.at = at;
+    lsSet(PC_MANUAL_KEY, JSON.stringify(nuevo));
+  } catch(e){}
   // Elegir Comandante Nivel 5 en el móvil y seguir en Copiloto Nivel 1 en el iPad
   // es la misma clase de fallo que tenía el perfil de la nómina.
   try { lsSet(PP_SYNC_AT, new Date().toISOString()); if (window.ppCloudPush) ppCloudPush(); } catch(e){}
@@ -22905,10 +22913,10 @@ function pcManualApply(){
   var esp = (m && m.esp) ? m.esp : pcEspDelPerfil();
   if (!esp) return;
   e.value = esp;
-  // `silencio` cuando no viene del piloto: seguir el perfil no es una elección a mano y
-  // no puede quedar guardada como si lo fuera — si no, cambiar el rol en el perfil ya no
-  // movería nunca más la especialidad.
-  pcOnEsp({ conservar: (m && m.nivel) || null, silencio: !(m && m.esp) });
+  // SIEMPRE en silencio: restaurar no es elegir. Seguir el perfil no puede quedar guardado
+  // como elección a mano, y reescribir lo ya guardado en cada arranque lo subía con sello
+  // nuevo: pisaba lo cambiado en el otro aparato (career-persiste-test.js).
+  pcOnEsp({ conservar: (m && m.nivel) || null, silencio: true });
 }
 /* `conservar`: al RESTAURAR no se puede reponer el nivel por defecto encima del
    que el piloto tenía. Al cambiar de especialidad a mano sí se repone, porque
@@ -25951,6 +25959,7 @@ function ppCloudPull(){
         var p = ppLoad();
         if (p){ try { ppApplyToForm(p); ppApplyLockUI(p); } catch(e){} }
         try { ppUpdateBanner(); } catch(e){}
+        try { if (window.careerRender) careerRender(); } catch(e){}
         return true;
       })
       .catch(function(){ return intenta(i+1); });

@@ -587,6 +587,7 @@
           if (Object.keys(cambios).length) {
             _setSyncAt(remoto);
             ppSave(cambios, true);
+            try { if (window.careerRender) window.careerRender(); } catch (e) {}
             /* Si el piloto está MIRANDO la pantalla del perfil cuando baja algo,
                hay que repintarla: si no, los campos siguen enseñando lo viejo con
                lo nuevo ya guardado — dos datos que se contradicen. */
