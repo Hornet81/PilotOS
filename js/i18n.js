@@ -289,7 +289,10 @@
     var ce = el.getAttribute('contenteditable');
     return ce === '' || ce === 'true';
   }
+  // De un <textarea> no se toca el texto (es lo que escribe el piloto), pero sí su placeholder.
+  function caja(el){ if (el.nodeName === 'TEXTAREA' && el.getAttribute('translate') !== 'no') doAttrs(el); }
   var FILTER = { acceptNode: function(n){
+    if (n.nodeType === 1) caja(n);
     return (n.nodeType === 1 && skipEl(n)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
   } };
   function walk(root){
@@ -299,7 +302,8 @@
       if (p && p.nodeType === 1 && !p.closest(SKIP_SEL)) doText(root);
       return;
     }
-    if (root.nodeType !== 1 || root.closest(SKIP_SEL)) return;
+    if (root.nodeType !== 1) return;
+    if (root.closest(SKIP_SEL)){ if (root.nodeName === 'TEXTAREA' && !root.parentElement.closest(SKIP_SEL)) caja(root); return; }
     doAttrs(root);
     var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, FILTER);
     var n;
