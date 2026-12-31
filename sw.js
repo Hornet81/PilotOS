@@ -1,7 +1,7 @@
 // PilotOS Service Worker
 // APP_VERSION lo reescribe scripts/stamp-version.js en cada deploy → cambia el
 // nombre del caché → los cachés de versiones viejas se borran al activar.
-const APP_VERSION = 'Estable.1421';
+const APP_VERSION = 'Estable.1422';
 
 const STATIC_CACHE  = 'pilotos-static-' + APP_VERSION;
 const FONT_CACHE    = 'pilotos-fonts-'  + APP_VERSION;
@@ -83,6 +83,7 @@ const PRECACHE_URLS = [
   'js/callsign.js',
   'js/home-orden.js',
   'js/admin-testers.js',
+  'js/admin-uso.js',
   // Beta.722 lo trajo y se quedó fuera de esta lista: `offline-test` lo cazó al
   // instante («ningún fichero propio falta sin red» → /js/ecrews-legs-import.js).
   // Un módulo nuevo en public/js/ que no se añada aquí funciona con cobertura y

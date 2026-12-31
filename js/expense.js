@@ -1211,7 +1211,23 @@ window.exCalMes = function(k){
 };
 window.exNueva = function(fecha){ EX.fechaNueva = fecha || null; exDiaCerrar(); exPickTipo(); };
 /* «Enviar a Vueling»: lo listo y sin pegas sale por el envío de siempre. */
+/* Enviar a Vueling es de Pro (dic-2026). Todo lo demás —ver las notas, crearlas,
+   guardar los tickets, marcarlas a mano— sigue abierto en Free, así que se dice lo
+   que hay listo y la salida gratis. El servidor lo comprueba también. */
+function soloPro(){
+  if (exIsPro()) return false;
+  var l = todas().filter(function(n){ return estadoDe(n) === 'lista'; });
+  var e = r2(l.reduce(function(a, n){ return a + reclamaDe(n); }, 0));
+  exPick({ ic:'✈', titulo: exT('Enviar a Vueling es de Pro','Sending to Vueling is a Pro feature'),
+    sub: (l.length ? exT('Tienes ' + eur(e) + ' listos para enviar. ', 'You have ' + eur(e) + ' ready to send. ') : '') +
+         exT('Tus notas y tickets siguen guardados. También puedes pasarlas tú en el portal y marcarlas aquí como enviadas.',
+             'Your claims and receipts stay saved. You can also file them yourself on the portal and mark them here as sent.'),
+    opciones: [{ v:'planes', txt: exT('Ver planes','See plans') }],
+    onPick: function(v){ if (v === 'planes'){ if (SHEET) exClose(); goTo('upgrade'); } } });
+  return true;
+}
 window.exEnviarListas = function(){
+  if (soloPro()) return;
   var ok = todas().filter(function(n){ return estadoDe(n) === 'lista' && !pegasDe(n).length; });
   if (!ok.length){
     var lista = todas().filter(function(n){ return estadoDe(n) === 'lista'; })[0];
@@ -4295,6 +4311,7 @@ function preguntaSinComent(ids, seguir){
   return true;
 }
 window.exEnviar = function(id){
+  if (soloPro()) return;
   var n = notaDe(id); if (!n) return;
   if (preguntaSinComent([id], function(){ exEnviar(id); })) return;
   var pegas = pegasDe(n);
@@ -4457,6 +4474,7 @@ function barraSel(){
 }
 
 window.exEnviarLote = function(){
+  if (soloPro()) return;
   var sel = seleccionadas();
   if (!sel.length) return;
   /* Las pegas se miran ANTES de la confirmación y por nota: si tres de las
@@ -4521,6 +4539,7 @@ window.exSendGoLote = function(){
 };
 
 function enviarLote(notas){
+  if (soloPro()) return;
   notas.forEach(function(n){
     EX.portal[n.id] = { state: 'sending', at: new Date().toISOString() };
   });
@@ -4987,6 +5006,7 @@ function notaCaida(b){
 }
 
 function enviarAlPortal(n, motivo){
+  if (soloPro()) return;
   EX.portal[n.id] = { state: 'sending', at: new Date().toISOString() };
   portalSave(); exRender();
   exProgreso('Preparando los tickets…');

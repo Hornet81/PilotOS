@@ -127,6 +127,9 @@
     return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
   }
 
+  // Lo que comparte con el panel de uso (js/admin-uso.js, que se carga detrás).
+  window.pilotosAdmin = { esAdmin: esAdmin, token: token, pide: pide, esc: esc, fecha: fecha };
+
   var DATA = null;
   function grupo(t) {
     if (t.estado === 'pausado') return 'pausado';

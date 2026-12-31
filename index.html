@@ -187,9 +187,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1421">
+  <meta name="version" content="Estable.1422">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1421","builtAt":"2026-12-31T10:15:50Z","commit":"e0b1ab4","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1422","builtAt":"2026-12-31T11:01:46Z","commit":"b93043c","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -6232,8 +6232,12 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
   #pilot-auth-gate{
     position:fixed;inset:0;z-index:9999;
     background:linear-gradient(160deg,#040d1a 0%,#071832 55%,#0a1e3a 100%);
-    display:flex;align-items:center;justify-content:center;
-    padding:20px;
+    /* Rueda (dic-2026): el registro mide más que un móvil y, centrado y sin scroll, se
+       quedaban fuera el correo por arriba y «Crear cuenta» por abajo. Se centra con el
+       margin:auto de la tarjeta, que no recorta por arriba como align-items:center. */
+    display:flex;align-items:flex-start;justify-content:center;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));
     animation:gateIn .4s cubic-bezier(.2,.8,.3,1) both;
   }
   #pilot-auth-gate.hidden{display:none}
@@ -6242,7 +6246,7 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
 
   /* Starfield texture */
   #pilot-auth-gate::before{
-    content:'';position:absolute;inset:0;pointer-events:none;
+    content:'';position:fixed;inset:0;pointer-events:none;
     background-image:
       radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.45) 0%, transparent 100%),
       radial-gradient(1px 1px at 34% 9%,  rgba(255,255,255,.35) 0%, transparent 100%),
@@ -6261,7 +6265,7 @@ html.day .qrh-wrap[data-active="alt2"] .qrh-icao{color:#BE185D!important;}
   }
 
   .pag-card{
-    position:relative;z-index:1;
+    position:relative;z-index:1;margin:auto;box-sizing:border-box;flex-shrink:0;
     background:rgba(7,20,40,.92);
     border:1px solid rgba(34,211,238,.18);
     border-radius:24px;
@@ -9711,6 +9715,9 @@ html.day .la-tab{
 .st-pro button{min-height:44px;padding:0 20px;border-radius:12px;border:0;background:#7C3AED;color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer}
 .st-pro-k{font-size:9px;vertical-align:super;margin-left:2px}
 .la-panel > .st-pro{margin:14px 16px}
+/* Pay Check en Free: candado por CLASE. No vale statsProPanel, que al volver a Pro
+   pone display:"" a todos los hijos y destaparía lo que la pantalla tiene oculto. */
+.pc-lock > :not([data-st-pro]){display:none!important}
 /* Opaca en día: el fondo de algunas pantallas (Stats del roster) es azul medio y una tarjeta translúcida perdía contraste. */
 html.day .st-pro{background:#F5F3FF;border-color:rgba(124,58,237,.32)}
 html.day .st-pro b{color:#5B21B6}
@@ -12572,6 +12579,13 @@ html.day .fp-ym-st-col.free .fp-ym-st-rng{color:var(--fp-gd)}
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FB923C" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
       </div>
       <div><div class="gear-label" translate="no">Beta testers</div><div class="gear-sub" translate="no">Quién prueba la app · admin</div></div>
+    </div>
+    <!-- Panel de uso (js/admin-uso.js): mismo trato, oculto y sólo para administrador. -->
+    <div class="gear-item" id="pp-uso" hidden onclick="closePilotPanel();if(window.admUsoAbrir)window.admUsoAbrir()">
+      <div class="gear-icon" style="background:rgba(57,135,229,.12);border-color:rgba(57,135,229,.28)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7DB3F0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V5"/><path d="M17 16v-8"/></svg>
+      </div>
+      <div><div class="gear-label" translate="no">Uso de PilotOS</div><div class="gear-sub" translate="no">Altas, activos y pagos · admin</div></div>
     </div>
     <div class="gear-divider"></div>
     <div class="gear-item" onclick="pilotLogout()">
@@ -18862,6 +18876,7 @@ function goTo(key, _atras){
     }, 600);
   }
   if (key === 'pay') {
+    try { pcPlanGate(); } catch(ex) {}
     // Auto-importar desde Logbook al entrar en PayCheck
     var token = ''; try { token = lsGet('cafi_auth_token',''); } catch(ex) {}
     if (token && typeof pcImportFromLogbook === 'function') pcImportFromLogbook(pcNowMonth(),{tracker:true,form:false,source:(window.PC_FUENTE_ACUM||'roster')});
@@ -23999,6 +24014,10 @@ async function pcPaycheckFetch(month, source, token){
                           (basePerfil ? '&base=' + encodeURIComponent(basePerfil) : ''),
                           { headers: { 'Authorization': 'Bearer ' + token }, signal: ctrl.signal });
       clearTimeout(corta);
+      if (r.status === 403){
+        var _lim = await r.clone().json().catch(function(){ return {}; });
+        if (_lim.error === 'plan_limit'){ var _e = new Error(_lim.message || 'Disponible en Pro'); _e.plan = true; throw _e; }
+      }
       // Un problema de sesión no se arregla probando otro origen: es el mismo
       // token. Se corta aquí para decirlo en vez de repetir y tardar el doble.
       if (r.status === 401 || r.status === 403) throw new Error('Tu sesión ha caducado — vuelve a entrar en CAFI');
@@ -24011,7 +24030,7 @@ async function pcPaycheckFetch(month, source, token){
       return data;
     } catch(e){
       clearTimeout(corta);
-      if (e && /sesión|Error 4/.test(e.message||'')) throw e;
+      if (e && (e.plan || /sesión|Error 4/.test(e.message||''))) throw e;
       ultimo = (e && e.name === 'AbortError')
         ? new Error('El servidor no respondió en ' + Math.round(PC_IMPORT_TIMEOUT/1000) + ' s')
         : e;
@@ -24022,6 +24041,7 @@ async function pcPaycheckFetch(month, source, token){
 
 async function pcImportFromLogbook(month, opts) {
   opts = opts || {};
+  if (!pcPro()) { pcPlanGate(); return; }
   var token = ''; try { token = lsGet('cafi_auth_token',''); } catch(e) {}
   if (!token) { showToast('Inicia sesión en CAFI primero', 'error'); return; }
 
@@ -24441,8 +24461,28 @@ async function pcImportFromLogbook(month, opts) {
   }
 }
 
+/* ══ Pay Check en Free (dic-2026) ══
+   Acumulado, Nómina y Auditoría son de Pro. Gastos sigue abierta: se ven y se crean
+   las notas; lo que es de Pro es ENVIARLAS (expense.js). Quien manda es el servidor
+   (requierePro); esto lo dice antes de que falle. */
+function pcPro(){ try { return isPro(); } catch(e){ return true; } }
+function pcPlanGate(){
+  var pro = pcPro();
+  ['acum','nom','audit'].forEach(function(k){
+    var p = document.getElementById('pc-tab-' + k); if (!p) return;
+    var card = p.querySelector(':scope > [data-st-pro]');
+    p.classList.toggle('pc-lock', !pro);
+    if (pro){ if (card) card.remove(); return; }
+    if (!card) p.insertAdjacentHTML('afterbegin', statsProCard('Pay Check · Pro',
+      'Lo que llevas ganado este mes, tu nómina calculada con el convenio y la auditoría de lo que te pagan. Tus datos siguen guardados.'));
+  });
+  document.querySelectorAll('#scr-pay .pc-tab-btn').forEach(function(b){ if (b.dataset.tab !== 'gastos') statsProTab(b); });
+}
+window.pcPlanGate = pcPlanGate;
+
 /* ══ Pay Check: tab switch ══ */
 function pcSwitchTab(tab) {
+  pcPlanGate();
   var acum  = document.getElementById('pc-tab-acum');
   var nom   = document.getElementById('pc-tab-nom');
   var audit = document.getElementById('pc-tab-audit');
@@ -24456,7 +24496,7 @@ function pcSwitchTab(tab) {
   }
   var gast = document.getElementById('pc-tab-gastos');
   if (gast) gast.style.display = (tab === 'gastos') ? '' : 'none';
-  if (tab === 'audit') pcAuditRender();
+  if (tab === 'audit' && pcPro()) pcAuditRender();
   if (tab === 'gastos' && window.exRender) window.exRender();
 }
 
@@ -24904,7 +24944,7 @@ var PCA_MES_AUTO = null;          // nómina (YYYY-MM) para la que ya se propuso
 
 function pcAuditRender(){
   var host = document.getElementById('pc_audit');
-  if (!host) return;
+  if (!host || !pcPro()) return;
   var L = (typeof PC_LAST!=='undefined') ? PC_LAST : null;
   var real = pcAuditGetPayslip();
   var hasTheo = !!(L && L.fecha);
@@ -26498,6 +26538,8 @@ function pcHomePaint(){
   var hidden = pcHomeIsHidden();
   if (eyeEl) { eyeEl.textContent = hidden ? '🙈' : '👁'; eyeEl.style.opacity = hidden ? '1' : '.8'; }
   var c=null; try { c=JSON.parse(localStorage.getItem(PC_HOME_CACHE)||'null'); } catch(e){}
+  // En Free no hay importe: el de la prueba se quedaría ahí, viejo y sin decirlo.
+  if (!pcPro()){ if(subEl) subEl.textContent='Acumulado del mes'; amtEl.textContent='🔒 Pro'; if(footEl) footEl.textContent='Tus gastos, dentro'; return; }
   if (subEl) subEl.textContent = (c && c.monthLabel) ? c.monthLabel + ' · acumulado' : 'Acumulado del mes';
   if (hidden){ amtEl.textContent='••••• €'; if(footEl) footEl.textContent='Importe oculto'; return; }
   if (!c){ amtEl.textContent='—'; if(footEl) footEl.textContent='Sin datos del mes'; return; }
@@ -26538,7 +26580,7 @@ try { window.pcHomeGuarda = pcHomeGuarda; } catch(e){}
 async function pcHomeRefresh(forzar){
   pcHomePaint();                                   // 1º lo cacheado: instantáneo, y vale offline
   var token=''; try{ token=lsGet('cafi_auth_token',''); }catch(e){}
-  if (!token) return;
+  if (!token || !pcPro()) return;
   if (_pcHomeVuelo) return;
   if (!forzar && (Date.now() - _pcHomeAt) < PC_HOME_MIN) return;
   _pcHomeVuelo = true;
@@ -31909,6 +31951,7 @@ function upgRenderPrices() {
 // el plan del usuario y el de cada tarjeta. El del plan actual va deshabilitado.
 function upgUpdateCards() {
   upgRenderPrices();
+  try { pcPlanGate(); pcHomePaint(); } catch(e){}
 
   var plan   = pilotPlan();
   var cycle  = lsGet('pilotOS_cycle', 'month');   // ciclo de la suscripción viva
@@ -31976,6 +32019,7 @@ function upgSyncBilling() {
   fetch(lsGet('cafi_backend_url','https://api.pilotos.aero') + '/api/user/plan', {
     headers: { 'Authorization': 'Bearer ' + token }
   }).then(function(r){ return r.json(); }).then(function(d){
+    if (!d || !d.plan) return;   // un error no es «ya no hay prueba»: borraría la fecha y dejaría Pro para siempre
     var changed = false;
     var _tr0 = lsGet('pilotOS_trial_until','');
     pilotosGuardaPrueba(d.trial);
@@ -32083,6 +32127,19 @@ function upgCheckout(priceId) {
   var plan = (priceId && priceId.indexOf('SE4Y') !== -1) ? 'pro' : 'unlimited';
   return upgPlanAction(plan);
 }
+
+// ?planes=1 — el botón del correo «tu prueba se acaba»: abre los planes al entrar.
+(function() {
+  if (!/[?&]planes=1\b/.test(location.search)) return;
+  var n = 0, t = setInterval(function() {
+    if (++n > 1200) return clearInterval(t);          // 5 min: puede que tenga que entrar antes
+    var g = document.getElementById('pilot-auth-gate');
+    if (document.readyState !== 'complete' || !isLoggedIn() || (g && !g.classList.contains('hidden') && g.offsetParent)) return;
+    clearInterval(t);
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    goTo('upgrade');
+  }, 250);
+})();
 
 // Detectar retorno de Stripe Checkout
 (function() {
@@ -33482,7 +33539,9 @@ function ldCrewDbStore(arr){ldCrewDb=arr;localStorage.setItem(LD_CREW_KEY,JSON.s
 async function ldCrewDbFetch(){
   try{
     var url=ldBackendUrl()+'/api/crew';
-    var r=await fetch(url,{headers:{'Accept':'application/json'}});
+    // La lista exige sesión (dic-2026): sin token no se pide, y al entrar se vuelve a llamar.
+    var tk=lsGet('cafi_auth_token',''); if(!tk) return;
+    var r=await fetch(url,{headers:{'Accept':'application/json','Authorization':'Bearer '+tk}});
     if(!r.ok) return;
     var data=await r.json();
     if(data.crew&&data.crew.length){
@@ -34313,6 +34372,7 @@ function ldAcDbInit(){
 function ldAcDbGet(reg){
   var db=ldAcDbLoad(); return db[reg.toUpperCase()]||null;
 }
+window.ldAcDbGet = ldAcDbGet;   // ARIA vive en otro bloque
 function ldAcDbSet(reg, acType, engine){
   if(!reg||!acType) return;
   var db=ldAcDbLoad();
@@ -37380,6 +37440,7 @@ document.addEventListener('focusin',function(e){
 <script src="js/finanzas.js"></script>
 <script src="js/home-orden.js"></script>
 <script src="js/admin-testers.js"></script>
+<script src="js/admin-uso.js"></script>
 <script src="js/tutoriales.js"></script>
 <script>
 /* ── EL IDIOMA DE LA APP: una sola puerta ─────────────────────────────────────
@@ -44924,7 +44985,7 @@ function TabMeteoV2(_refM2){
   const _rwt=useState(false), rawTafOpen=_rwt[0], setRawTafOpen=_rwt[1];
   const _cp=useState(true), cloudOpen=_cp[0], setCloudOpen=_cp[1];
   const _ho=useState(true), hourlyOpen=_ho[0], setHourlyOpen=_ho[1];
-  const _mo=useState(false), metarOpen=_mo[0], setMetarOpen=_mo[1];     // módulo METAR/TAF/ATIS/SNOWTAM plegable (replegado por defecto)
+  const _mo=useState(true), metarOpen=_mo[0], setMetarOpen=_mo[1];     // módulo METAR/TAF/ATIS/SNOWTAM plegable (SIEMPRE desplegado por defecto)
   const _ro=useState(false), routeOpen=_ro[0], setRouteOpen=_ro[1];     // módulo unificado de ruta (turb/icing/conv/sigwx/airmets/viento) plegable
   const _ca=useState(function(){ try{ return JSON.parse(localStorage.getItem("sky_custom_wx")||"[]"); }catch(e){ return []; } }), customAps=_ca[0], setCustomAps=_ca[1];
   const _ao=useState(false), addOpen=_ao[0], setAddOpen=_ao[1];
@@ -44934,7 +44995,7 @@ function TabMeteoV2(_refM2){
   const _fc=useState({}), fcStore=_fc[0], setFcStore=_fc[1];
   const _as=useState({}), atisStore=_as[0], setAtisStore=_as[1];
   const _aop=useState(false), atisOpen=_aop[0], setAtisOpen=_aop[1];
-  const _wo=useState(true), windOpen=_wo[0], setWindOpen=_wo[1];
+  const _wo=useState(false), windOpen=_wo[0], setWindOpen=_wo[1];                          // componente de viento plegable (replegado por defecto)
   const _ld=useState(false), loading=_ld[0], setLoading=_ld[1];
   const _mt=useState("metar"), metarTab=_mt[0], setMetarTab=_mt[1];     // pestaña METAR/TAF del módulo combinado
   const _hs=useState({}), hourlyStore=_hs[0], setHourlyStore=_hs[1];   // previsión por horas (Open-Meteo)
@@ -49475,8 +49536,16 @@ try{ window._rstReconcileSched=_rstReconcileSched; }catch(e){}
 
    Se borra la marca del día en los dos sitios —el mapa y las entradas— y el
    siguiente rstSave la vuelve a fijar con lo que hay escrito ahora. */
-function rstOlvidaSchedDia(dateStr){
+/* Con `clave` + `entry` se olvida SÓLO ese tramo (editar un leg suelto). Borrar el
+   día entero se llevaba la S de los demás tramos: con la E ya puesta por eCrews,
+   su S vive únicamente en el candado y no había de dónde rehacerla (25-dic-2026). */
+function rstOlvidaSchedDia(dateStr, clave, entry){
   if(!dateStr) return;
+  if(clave){
+    var mm = _rstSchedMapa(); delete mm[clave]; if(entry) delete mm[_rstSchedKey(entry)]; _rstSchedGuarda(mm);
+    if(entry){ delete entry.std_scheduled; delete entry.sta_scheduled; }
+    return;
+  }
   try{
     var K='pilotOS_roster_sched_v2', map={};
     try{ map=JSON.parse(localStorage.getItem(K)||'{}')||{}; }catch(e){}
@@ -49508,9 +49577,17 @@ function _rstSchedKey(e){ return (e.date||'')+'|'+(e.flightNum||e.flight||'')+'|
 
 /* Tras guardar una edición: las claves de ese día quedan marcadas como manuales.
    Va DESPUÉS de rstSave(), que es quien las acaba de escribir con lo tecleado. */
-function rstMarcaSchedManual(dateStr){
+/* `entry` → sólo ese tramo. `hueco` → eCrews NO había mandado su S y la ha puesto
+   el piloto: esa marca aguanta el ↻ mientras la compañía siga sin mandar una S
+   (con sólo la E no hay nada que la sustituya). */
+function rstMarcaSchedManual(dateStr, entry, hueco){
   if(!dateStr) return;
   var m = _rstSchedMapa(), toca = false;
+  if(entry){
+    var ke = _rstSchedKey(entry);
+    if(m[ke]){ m[ke].man = true; if(hueco) m[ke].hueco = true; else delete m[ke].hueco; _rstSchedGuarda(m); }
+    return;
+  }
   Object.keys(m).forEach(function(k){
     if(k.indexOf(dateStr+'|')===0 && m[k] && !m[k].man){ m[k].man = true; toca = true; }
   });
@@ -49541,6 +49618,7 @@ try{ window.rstSchedLevantados = function(){ return _rstSchedLevantados; };
 function rstLevantaSchedManual(e, ex){
   try{
     var m = _rstSchedMapa(), k = _rstSchedKey(e), cur = m[k];
+    if(cur && cur.man && cur.hueco && _rstSchedHm(e.std) == null) return false;   // eCrews sigue sin S: la del piloto se queda
     if(cur && cur.man){
       delete m[k]; _rstSchedGuarda(m);
       if(ex){ delete ex.std_scheduled; delete ex.sta_scheduled; }
@@ -49592,11 +49670,20 @@ function _rstHhmm(m){
 function _rstDiaEntradas(dateStr){
   return (RST.entries||[]).filter(function(e){ return e && e.date === dateStr; });
 }
+function _rstHoraSal(e){
+  var c = [e.std_scheduled, e.std, e.std_estimated, e.std_actual];
+  for (var i = 0; i < c.length; i++){ var t = _rstHm(c[i]); if (t != null) return t; }
+  return null;
+}
 function _rstPrimerStd(dateStr){
   var m = null;
   _rstDiaEntradas(dateStr).forEach(function(e){
     if (e.type !== 'flight') return;
-    var t = _rstHm(e.std_scheduled) ; if (t == null) t = _rstHm(e.std);
+    /* La primera hora que SE PUEDE LEER. Sacado de guardia, los tramos traen sólo
+       la E: mirando únicamente la S, teclear la del 2.º tramo antes que la del 1.º
+       hacía pasar el 2.º por «primer despegue» y al escribir el 1.º la firma se
+       corría 2h40 (05:05 → 02:25) con el máximo de FDP detrás (25-dic-2026). */
+    var t = _rstHoraSal(e);
     if (t != null && (m == null || t < m)) m = t;
   });
   return m;
@@ -49630,7 +49717,13 @@ function rstReanclaFirma(dateStr, antes){
     primera.checkin = _rstHhmm(antes.firma);
   }
 
-  // 2. Desplazar lo mismo que se haya movido el primer despegue.
+  /* 2. Con la E o la A de eCrews puestas en el primer tramo, la firma es la REAL de
+     la compañía: escribir la S completa el dato, no mueve el vuelo. */
+  var _pri = null;
+  legs.forEach(function(e){ var t = _rstHoraSal(e); if (t != null && (_pri == null || t < _rstHoraSal(_pri))) _pri = e; });
+  if (_pri && (_rstHm(_pri.std_estimated) != null || _rstHm(_pri.std_actual) != null)) return;
+
+  // 3. Desplazar lo mismo que se haya movido el primer despegue.
   if (antes.std == null || stdAhora == null) return;
   var delta = stdAhora - antes.std;
   if (delta > 720)  delta -= 1440;          // el reloj dio la vuelta, no son 20 h
@@ -51386,8 +51479,12 @@ function rstCalcFDP(flights, opts){
   // si usáramos las horas vigentes para el límite, un retraso movería el propio techo.
   var legLimits = null, limMeta = null;
   try {
-    var _schStd = function(f){ return f.std_scheduled||f.std||f.std_actual||f.std_estimated||'00:00'; };
-    var _schSta = function(f){ return f.sta_scheduled||f.sta||f.sta_actual||f.sta_estimated||'00:00'; };
+    /* Sacado de guardia eCrews manda sólo la E. Si a algún tramo le falta la S, no
+       se mezclan: con la S de uno y la E de los demás, el límite del primero salía
+       por detrás de su propia salida estimada. Todo el día va con la E. */
+    var _sinS = sorted.some(function(f){ return !(f.std_scheduled||f.std||f.std_actual) && f.std_estimated; });
+    var _schStd = function(f){ return (_sinS && f.std_estimated) || f.std_scheduled||f.std||f.std_actual||f.std_estimated||'00:00'; };
+    var _schSta = function(f){ return (_sinS && f.sta_estimated) || f.sta_scheduled||f.sta||f.sta_actual||f.sta_estimated||'00:00'; };
     // Precedencia de la hora VIGENTE: A (datalink) > L (logbook del piloto) > E
     // (estimada de la compañía) > S. La L va antes que la E a propósito: la L es un
     // hecho observado y la E solo una previsión. Así el margen se afina según el
@@ -53711,7 +53808,9 @@ window.rosterSelectDay = function(dateStr){
         + (e._isMidnightCont
             ? '<span style="font-size:9px;font-weight:700;color:#0C4A6E;background:rgba(12,74,110,.1);border:1px solid rgba(12,74,110,.2);border-radius:4px;padding:0 4px;line-height:1.6">↓</span>'
             : '<span style="font-size:9px;font-weight:700;color:#64748B;background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);border-radius:4px;padding:0 4px;line-height:1.6">S'+(e.std_scheduled?' 🔒':'')+'</span>')
-        + '<span class="rst-leg-t">'+dispStd+' – '+dispSta+'<span class="rst-leg-huso">'+timeLabel+'</span></span>'
+        + ((!e._isMidnightCont && (hasE||hasA) && !stdOk && !staOk && !e.std_scheduled && !e.sta_scheduled)
+            ? '<span class="rst-sin-s" data-i18n-en="not sent by eCrews">eCrews no la ha enviado</span>'
+            : '<span class="rst-leg-t">'+dispStd+' – '+dispSta+'<span class="rst-leg-huso">'+timeLabel+'</span></span>')
         + (nextDay?' <span style="background:#0369A1;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:6px">+1</span>':'')
         + '</div>'
         + (hasA ? '<div class="rst-leg-h" style="color:#059669">'
@@ -54390,7 +54489,7 @@ window.rosterEditLeg = function(dateStr, idx){
     + '</div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
     + '<div><label style="font-size:10px;color:rgba(251,191,36,.7);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:4px">STD (UTC)</label>'
-    + '<input id="rle-std" type="time" class="fi" value="'+(entry.std||'')+'" oninput="rleAvisaPlus1()" style="font-size:13px;padding:9px 10px;font-family:\'Space Mono\',monospace"></div>'
+    + '<input id="rle-std" type="time" class="fi" value="'+(_rstHm(entry.std)!=null?entry.std:(entry.std_scheduled||''))+'" oninput="rleAvisaPlus1()" style="font-size:13px;padding:9px 10px;font-family:\'Space Mono\',monospace"></div>'
     + '<div><label style="font-size:10px;color:rgba(251,191,36,.7);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:4px">STA (UTC)'
     /* El aviso de que la llegada es del día siguiente. Un <input type="time"> solo
        admite una hora, así que el «+1» se DEDUCE de que la llegada sea anterior a
@@ -54398,8 +54497,17 @@ window.rosterEditLeg = function(dateStr, idx){
        no te lo decía nadie: escribías 00:40, la app lo entendía, y no había forma
        de saberlo hasta guardar. Se enseña en vivo. */
     + ' <span id="rle-plus1" style="display:none;background:#0369A1;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:6px;letter-spacing:0">+1 DÍA SIG.</span></label>'
-    + '<input id="rle-sta" type="time" class="fi" value="'+(entry.sta||'')+'" oninput="rleAvisaPlus1()" style="font-size:13px;padding:9px 10px;font-family:\'Space Mono\',monospace"></div>'
+    + '<input id="rle-sta" type="time" class="fi" value="'+(_rstHm(entry.sta)!=null?entry.sta:(entry.sta_scheduled||''))+'" oninput="rleAvisaPlus1()" style="font-size:13px;padding:9px 10px;font-family:\'Space Mono\',monospace"></div>'
     + '</div>'
+    /* La E de eCrews, en su propia fila: escribir la S ya no la borra. */
+    + ((entry.std_estimated||entry.sta_estimated)
+      ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
+        + '<div><label data-i18n-en="Est. dep. · E (UTC)" style="font-size:10px;color:rgba(251,191,36,.7);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:4px">Salida est. · E (UTC)</label>'
+        + '<input id="rle-estd" type="time" class="fi" value="'+(entry.std_estimated||'')+'" style="font-size:13px;padding:9px 10px;font-family:\'Space Mono\',monospace"></div>'
+        + '<div><label data-i18n-en="Est. arr. · E (UTC)" style="font-size:10px;color:rgba(251,191,36,.7);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:4px">Llegada est. · E (UTC)</label>'
+        + '<input id="rle-esta" type="time" class="fi" value="'+(entry.sta_estimated||'')+'" style="font-size:13px;padding:9px 10px;font-family:\'Space Mono\',monospace"></div>'
+        + '</div>'
+      : '')
     + '<div style="margin-bottom:12px"><label style="font-size:10px;color:rgba(251,191,36,.7);font-weight:600;text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:4px">Tipo Aeronave</label>'
     + '<select id="rle-actype" class="fi" style="font-size:13px;padding:9px 10px;width:100%"><option value="">\u2014 Sin especificar \u2014</option>'
     + (window.LD_TIPOS_FLOTA||[]).map(function(t){return "<option value=\""+t+"\""+(entry.acType===t?" selected":"")+">"+t+"</option>";}).join("")
@@ -54437,6 +54545,11 @@ window.rosterSaveLegEdit = function(idx, dateStr){
     var std = (document.getElementById('rle-std')||{}).value||'';
     var sta = (document.getElementById('rle-sta')||{}).value||'';
     var acTypeVal = (document.getElementById('rle-actype')||{}).value||'';
+    var _claveAntes = _rstSchedKey(entry);
+    var _candado = _rstSchedMapa()[_claveAntes] || {};
+    var _sAntes = _rstHm(entry.std)!=null ? entry.std : (entry.std_scheduled||null);
+    var _aAntes = _rstHm(entry.sta)!=null ? entry.sta : (entry.sta_scheduled||null);
+    var _hueco = !_sAntes || !!_candado.hueco;    // eCrews no había mandado la S
     entry.flightNum = fn.trim().toUpperCase()||null;
     entry.dep = dep.trim().toUpperCase()||null;
     entry.arr = arr.trim().toUpperCase()||null;
@@ -54447,8 +54560,14 @@ window.rosterSaveLegEdit = function(idx, dateStr){
        caso que `std_scheduled` con el Art. 12.9, y se resuelve igual —lo que
        acaba de teclear no se le discute—, pero SOLO si de verdad la ha cambiado:
        editar el nº de vuelo no puede tirar la hora real de un día ya volado. */
-    if ((std||null) !== (entry.std||null)){ delete entry.std_actual; delete entry.std_estimated; }
-    if ((sta||null) !== (entry.sta||null)){ delete entry.sta_actual; delete entry.sta_estimated; }
+    /* Y la E no se toca NUNCA desde la S: es otra hora y tiene su propia fila. Poner
+       la S que faltaba (sacado de guardia, eCrews manda sólo la E) tampoco borra la
+       real: completa el dato, no mueve el vuelo (25-dic-2026). */
+    if (_sAntes && !_candado.hueco && (std||null) !== _sAntes) delete entry.std_actual;
+    if (_aAntes && !_candado.hueco && (sta||null) !== _aAntes) delete entry.sta_actual;
+    var _inE = document.getElementById('rle-estd'), _inEa = document.getElementById('rle-esta');
+    if (_inE){ if (_inE.value) entry.std_estimated = _inE.value; else delete entry.std_estimated; }
+    if (_inEa){ if (_inEa.value) entry.sta_estimated = _inEa.value; else delete entry.sta_estimated; }
     entry.std = std||null;
     entry.sta = sta||null;
     /* El cruce de medianoche se DEJA ESCRITO. Media app lo deducía de `sta < std`
@@ -54457,7 +54576,7 @@ window.rosterSaveLegEdit = function(idx, dateStr){
     var _tm = function(v){ var m=/^(\d{1,2}):(\d{2})$/.exec(String(v||'')); return m? (+m[1])*60+(+m[2]) : null; };
     var _s0 = _tm(entry.std), _s1 = _tm(entry.sta);
     if (_s0 != null && _s1 != null && _s1 < _s0) entry.crossesMidnight = true;
-    else delete entry.crossesMidnight;
+    else if ((_s0 != null && _s1 != null) || !entry.std_estimated) delete entry.crossesMidnight;
     entry.acType = acTypeVal||null;
     /* Lo escrito a mano manda sobre la scheduled bloqueada (ver rstOlvidaSchedDia),
        y se fija AQUÍ, en la propia entrada, además de dejar que el reconcile la
@@ -54465,13 +54584,14 @@ window.rosterSaveLegEdit = function(idx, dateStr){
        hora programada vieja junto a una duración calculada con la nueva —dos datos
        que se contradicen en la misma tarjeta— en cuanto algo se interponga entre
        la edición y el guardado. */
-    rstOlvidaSchedDia(dateStr);
+    rstOlvidaSchedDia(dateStr, _claveAntes, entry);
     if (entry.std) entry.std_scheduled = entry.std;
     if (entry.sta) entry.sta_scheduled = entry.sta;
     // En su propio try: mover la firma no puede impedir que se guarde el vuelo.
     try { rstReanclaFirma(dateStr, _firmaAntes); } catch(fe){}
     rstSave();
-    rstMarcaSchedManual(dateStr);   // lo tecleado es tuyo, pero eCrews podrá pisarlo rstRenderCalendar(); rstRenderStats(); rstRenderFlights();
+    rstMarcaSchedManual(dateStr, entry, _hueco);   // lo tecleado es tuyo, pero eCrews podrá pisarlo
+    rstRenderCalendar(); rstRenderStats(); rstRenderFlights();   // iban dentro del comentario: ni calendario ni totales se repintaban
     var sheet = document.getElementById('rst-leg-edit-sheet');
     if(sheet) sheet.remove();
     rosterRenderActivitiesList(dateStr, entriesForDate(dateStr));
@@ -54838,6 +54958,7 @@ window.rosterSaveEdit = function(){
       });
       if(!hayAlgo){ if(typeof showToast==='function') showToast('Añade al menos un vuelo'); return; }
       // Remove existing flights for this day before adding new ones to prevent duplicates
+      var _previos = RST.entries.filter(function(e){ return e.date===dateStr && e.type==='flight'; });
       RST.entries = RST.entries.filter(function(e){ return !(e.date===dateStr && e.type==='flight'); });
       rows.forEach(function(row){
         try {
@@ -54848,11 +54969,17 @@ window.rosterSaveEdit = function(){
           var sta = (row.querySelector('.rst-leg-sta') ||{}).value||'';
           var acType = (row.querySelector('.rst-leg-actype')||{}).value||'';
           if(fn.trim() || dep.trim() || arr.trim()){
-            RST.entries.push({ date:dateStr, type:'flight',
+            var _nv = { date:dateStr, type:'flight',
               flightNum:fn.trim().toUpperCase()||null,
               dep:dep.trim().toUpperCase()||null,
               arr:arr.trim().toUpperCase()||null,
-              std:std||null, sta:sta||null, acType:acType||null });
+              std:std||null, sta:sta||null, acType:acType||null };
+            /* Es un vuelo que ya estaba y eCrews sólo había mandado su E: se conserva
+               (con la firma), que ponerle la S es completarlo. */
+            var _pv = _previos.filter(function(e){ return e.flightNum===_nv.flightNum && e.dep===_nv.dep && e.arr===_nv.arr; })[0];
+            if(_pv && _rstHm(_pv.std_estimated) != null)
+              ['std_estimated','sta_estimated','checkin','debrief','blockH','dutyH','source','acTypeCode','reg','gate','stand','pax','paxReal'].forEach(function(k){ if(_pv[k]) _nv[k]=_pv[k]; });
+            RST.entries.push(_nv);
             saved++;
           }
         } catch(re){}
@@ -58123,6 +58250,7 @@ function _ecPegaCerca(nuevas, cerca){
     var e = (nuevas||[]).filter(function(x){ return x && x.type==='flight' && _ecMismoVuelo(c, x); })[0];
     if(!e) return;
     if(/^[A-Z0-9-]{4,8}$/.test(c.reg||'')) e.reg=c.reg;
+    if(!e.acTypeCode && /^A?3[0-9A-Z]{2}$/.test(c.acType||'')) e.acTypeCode=c.acType;   // el informe del mes puede no traerlo
     if(/^[A-Z0-9]{1,5}$/.test(c.gate||''))  e.gate=c.gate;
     if(/^[A-Z0-9]{1,5}$/.test(c.stand||'')) e.stand=c.stand;
     if(c.pax>0 && c.pax<1000){ e.pax=c.pax; e.paxReal=!!c.paxReal; }
@@ -61836,8 +61964,15 @@ async function pagDoAuth() {
     return;
   }
 
-  // Registro: la pregunta de verificación tiene que estar contestada.
+  // Registro: los dos datos de chequeo y la pregunta de verificación, contestada.
+  var _cqNum = (document.getElementById('pag-cq-num').value || '').trim();
+  var _cqNom = (document.getElementById('pag-cq-nom').value || '').trim();
   if (!isLogin) {
+    if (!_cqNum || !_cqNom) {
+      err.textContent = 'Escribe tu número y tu nombre de chequeo.';
+      err.classList.add('show');
+      return;
+    }
     if (!_pagVerif) { try { await pagVerifCarga(true); } catch(e){} }
     if (!_pagVerif || _pagVerifResp === null) {
       err.textContent = _pagVerif ? 'Responde la pregunta de verificación para crear la cuenta.'
@@ -61856,7 +61991,8 @@ async function pagDoAuth() {
   try {
     var endpoint = isLogin ? '/auth/login' : '/auth/register';
     // `lang`: los correos de la cuenta (solicitud recibida, boarding complete) salen en el idioma de la app.
-    var body = isLogin ? { email, password: pass } : { email, password: pass, name: email.split('@')[0], airline, lang: window.pilotosLang || 'es',
+    var body = isLogin ? { email, password: pass, lang: window.pilotosLang || 'es' } : { email, password: pass, name: email.split('@')[0], airline, lang: window.pilotosLang || 'es',
+      chequeoNum: _cqNum, chequeoNombre: _cqNom,
       verificacion: { token: _pagVerif && _pagVerif.token, respuesta: _pagVerifResp, website: (document.getElementById('pag-web') || {}).value || '' } };
     var _ctrl = new AbortController();
     var _timer = setTimeout(function(){ _ctrl.abort(); }, 35000);
@@ -61877,7 +62013,10 @@ async function pagDoAuth() {
       // ── Registro: esperar confirmación de email antes de dar acceso ──
       if (!isLogin && (!data.token || data.email_confirmation_required || data.user && !data.user.email_confirmed_at)) {
         err.style.color = '#4ADE80';
-        err.textContent = '✅ Cuenta creada. Revisa tu email y confirma tu dirección antes de entrar.';
+        // Los dos finales NO se pueden decir igual: en uno hay que abrir el correo, en el otro esperar.
+        err.textContent = data.estado === 'revision'
+          ? '✅ Solicitud recibida. No hemos podido verificar tus datos automáticamente: te escribimos en 24-48 horas.'
+          : '✅ Datos verificados. Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.';
         err.classList.add('show');
         btn.disabled = false;
         btn.textContent = 'Crear cuenta →';
@@ -61916,6 +62055,8 @@ async function pagDoAuth() {
       try {
         if (window.PilotProfile) {
           PilotProfile.load();
+          // El nombre de chequeo ya lo puso al registrarse: no se le vuelve a pedir.
+          try { if (data.user.chequeo && PilotProfile.chequeoDelRegistro) PilotProfile.chequeoDelRegistro(data.user.chequeo); } catch(_c){}
           /* ⚠ SE APUNTA AQUÍ que el aparato está en blanco — Beta.889.
              `altaSiToca` se decide cuando conteste la nube, y en beta eso sale a
              PRODUCCIÓN: con el servidor despertándose son segundos, y en esos
@@ -61952,6 +62093,7 @@ async function pagDoAuth() {
           rstPullFromServer();
         }
       }, 800);
+      setTimeout(function(){ try { if (typeof ldCrewDbFetch === 'function') ldCrewDbFetch(); } catch(e){} }, 1000);
       /* Y la NÓMINA (#808). Su único pull era el del arranque, que en un aparato sin
          sesión corre sin token y no pide nada: el piloto entraba en el móvil y tenía
          que volver a subir la nómina del portátil — gastando cupo de IA otra vez. */
@@ -65179,6 +65321,7 @@ function rstatsCambiosHTML(cache, meses){
         <div class="upg-nots">
           <div class="upg-feat"><i>✗</i><span>Fatiga completa: Plan · Reloj · Semana · fatiga del swap</span></div>
           <div class="upg-feat"><i>✗</i><span><b>Escuchar</b> el briefing de ARIA en audio</span></div>
+          <div class="upg-feat"><i>✗</i><span>Pay Check · Enviar los gastos a Vueling</span></div>
           <div class="upg-feat"><i>✗</i><span>Nómina IA · Notas de Gasto IA · OCR MCDU</span></div>
           <div class="upg-feat"><i>✗</i><span>ADS-B · Voz IA (dictado y examinador)</span></div>
           <div class="upg-feat"><i>✗</i><span>Export · Backup en nube · Estadísticas avanzadas</span></div>
@@ -65206,6 +65349,7 @@ function rstatsCambiosHTML(cache, meses){
         </div>
 
         <div class="upg-feats" style="color:rgba(221,214,254,.85)">
+          <div class="upg-feat"><i>✓</i><span>Pay Check completo · Enviar los gastos a Vueling</span></div>
           <div class="upg-feat"><i>✓</i><span>Logbook ilimitado · Backup en nube y sync</span></div>
           <div class="upg-feat"><i>✓</i><span>Roster IA 30/mes · Nómina IA 10/mes</span></div>
           <div class="upg-feat"><i>✓</i><span>ARIA 60/mes · <b>30 en audio</b> · OCR MCDU 60/mes</span></div>
@@ -65292,6 +65436,9 @@ function rstatsCambiosHTML(cache, meses){
           <tr><td>Estadísticas avanzadas — puntualidad · flota · tripulación · IA · rutas · tu año</td> <td class="c-no">✗</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
 
           <tr class="upg-cmp-grp"><td colspan="4">Herramientas</td></tr>
+          <tr><td>Pay Check — acumulado, nómina y auditoría</td> <td class="c-no">✗</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
+          <tr><td>Notas de gasto — crearlas y guardarlas</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
+          <tr><td>Notas de gasto — enviarlas a Vueling</td> <td class="c-no">✗</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
           <tr><td>SkyView · Meteo · Brief</td>       <td class="c-yes">✓</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
           <tr><td>Fatiga — hoy y próximo servicio · Check</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
           <tr><td>Fatiga — Plan · Reloj · Semana · todo el roster</td> <td class="c-no">✗</td> <td class="c-yes">✓</td> <td class="c-yes">✓</td></tr>
@@ -65799,6 +65946,19 @@ function rstatsCambiosHTML(cache, meses){
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- ── CHEQUEO ── (dic-2026) Número y nombre de chequeo contra la lista de
+           tripulación: si coinciden, la cuenta se activa sola al confirmar el correo;
+           si no, revisión manual en 24-48 h. Ver registro-lista.js. -->
+      <div class="pag-field">
+        <label for="pag-cq-num">Número de chequeo</label>
+        <input id="pag-cq-num" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="12345" oninput="this.value=this.value.replace(/\D/g,'')">
+      </div>
+      <div class="pag-field">
+        <label for="pag-cq-nom">Nombre de chequeo</label>
+        <input id="pag-cq-nom" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="NOMBRE DE CHEQUEO">
+        <div class="pag-nota">Tal como sale en la lista de tripulación: a veces es sólo el apellido y a veces nombre y apellido juntos. Con los dos comprobamos que eres piloto de Vueling.</div>
       </div>
 
       <!-- ── VERIFICACIÓN ── «Hay correos que entran que son falsos» (dic-2026).
@@ -72360,7 +72520,9 @@ document.addEventListener('DOMContentLoaded', function(){
     var _t2m=function(t){ t=String(t||'').slice(0,5); var mm=t.match(/^(\d{1,2}):(\d{2})$/); return mm?(+mm[1]*60+ +mm[2]):null; };
     var escList=[]; for(var _ei=0;_ei<dayLegs.length-1;_ei++){ var _ea=dayLegs[_ei], _eb=dayLegs[_ei+1]; if(_ea.arr===_eb.dep){ var _esa=_t2m(_ea.sta), _esd=_t2m(_eb.std); if(_esa!=null&&_esd!=null){ var _em=_esd-_esa; if(_em<0)_em+=1440; escList.push(_ea.arr+' '+(_em>=60?(Math.floor(_em/60)+'h '+(_em%60)+'m'):(_em+'m'))+' (entre '+_ea.flight+' y '+_eb.flight+')'); } } }
     var escStr=escList.length?(' ESCALAS del día (tiempo en tierra, calculado de las horas PROGRAMADAS del roster — usa EXACTAMENTE estos valores, no los recalcules): '+escList.join(' · ')+'.'):'';
-    var dayHdr=dayList?('JORNADA COMPLETA DE HOY (TODOS los sectores que vuela el piloto): '+dayList+'.'+escStr+' El piloto VUELA todos estos sectores hoy: NUNCA digas que no hace un sector que esté en esta lista. Si te preguntan por un sector que no está en el briefing de abajo, reconócelo como parte de su jornada y responde lo que puedas; si no tienes su detalle, dilo y ofrece briefarlo. '):'';     var askedBlock='';
+    var dayHdr=dayList?('JORNADA COMPLETA DE HOY (TODOS los sectores que vuela el piloto): '+dayList+'.'+escStr+' El piloto VUELA todos estos sectores hoy: NUNCA digas que no hace un sector que esté en esta lista. Si te preguntan por un sector que no está en el briefing de abajo, reconócelo como parte de su jornada y responde lo que puedas; si no tienes su detalle, dilo y ofrece briefarlo. '):'';
+    /* El avión del primer salto, por si lo pregunta. De los demás no se afirma nada. */
+    try{ var _pa=_primerSalto(), _fa=_pa&&_fraseAvion(_entradaDe(_pa)||{}, false); if(_fa) dayHdr+='AVIÓN (de eCrews, sólo del primer vuelo, '+_pa.flight+'): '+_fa+'. De los demás vuelos NO se sabe el avión ni el stand: pueden cambiar. '; }catch(e){}     var askedBlock='';
     try{
       var _q=String(question||'');
       var _ask=_matchAskedLeg(_q,dayLegs,(window.__ariaCtx||{}).leg);
@@ -72431,7 +72593,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
   /* ── Secciones del briefing: etiqueta → nombre (#2BNDS) ── */
   var BRIEF_SEC={
-    SALUDO:['🌅','BIENVENIDA','WELCOME'], COCHE:['🚗','AL AEROPUERTO','TO THE AIRPORT'],
+    SALUDO:['🌅','BIENVENIDA','WELCOME'], AVION:['✈️','TU AVIÓN','YOUR AIRCRAFT'], COCHE:['🚗','AL AEROPUERTO','TO THE AIRPORT'],
     OPERATIVA:['🗺️','OPERATIVA','THE DAY'], METEO:['🌤️','LA METEO','WEATHER'],
     NOTAM:['⚠️','NOTAM','NOTAM'], ALTERNATIVOS:['🛬','ALTERNATIVOS','ALTERNATES'],
     REGULACIONES:['🚦','REGULACIONES','FLOW CONTROL'], PASAJERO:['💺','DE PASAJERO','AS PASSENGER'],
@@ -73362,6 +73524,71 @@ document.addEventListener('DOMContentLoaded', function(){
       ?'📡 No connection — ARIA can’t listen to you without internet. The briefing still plays.'
       :'📡 Sin conexión — ARIA no puede escucharte sin internet. El briefing sí suena.'; }
   try{ window.addEventListener('online', function(){ try{ if(_ariaMounted){ var s=(q('#ar-status')||{}).textContent||''; if(/^📡/.test(s)) stat(CUR.lang==='en'?'Back online':'Conexión recuperada'); } }catch(e){} }); }catch(e){}
+  /* ★ EL AVIÓN DEL PRIMER SALTO (31-dic-2026): matrícula y stand, del panel de eCrews (sólo hoy
+     y mañana). Antes de hacer el briefing se actualiza el roster en silencio, A LA VEZ que ARIA
+     escribe, para no sumar esperas; si el roster ha cambiado, el texto se rehace con lo nuevo.
+     La frase la pone la APP con el dato exacto, no el modelo. SÓLO del primer vuelo de la
+     jornada y si aún no ha salido: en los demás el avión y el stand cambian. */
+  var ROSTER_ESPERA_MS=40000, ROSTER_FRESCO_MS=10*60000, _avionNota='';
+  function _rosterGuardado(){ try{ var a=JSON.parse(localStorage.getItem('pilotOS_roster')||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+  function _entradaDe(L){
+    if(!L) return null;
+    var n=window._ecNumV||function(f){ return String(f||'').toUpperCase().replace(/^[A-Z]{2}(?=\d)/,'').replace(/^0+/,''); };
+    var ap=function(x){ return String(x||'').replace(/^\*/,''); };
+    return _rosterGuardado().filter(function(e){ return e && e.type==='flight' && e.date===L.date && n(e.flightNum||e.num)===n(L.flight)
+      && (!e.dep || !L.dep || !window.pilotosMismoApt || window.pilotosMismoApt(ap(e.dep),ap(L.dep))); })[0]||null;
+  }
+  function _primerSalto(){ var L=(gatherLegs()||[])[0]; return (L && !(L.depMs && L.depMs<Date.now()-15*60000)) ? L : null; }
+  function _firmaLegs(ls){ return (ls||[]).map(function(l){ return [l.date,l.flight,l.dep,l.arr,l.std,l.sta,l.positioning?1:0].join('|'); }).join('~'); }
+  /* null = no hace falta; si no, una promesa con true/false. Nunca abre nada ni lanza. */
+  function _rosterAlDia(){
+    try{
+      var L=_primerSalto(), e=_entradaDe(L);
+      if(!e || e.source!=='ECREWS' || typeof window.ecResyncSilencioso!=='function') return null;
+      if(L.depMs && L.depMs-Date.now()>48*3600000) return null;
+      if(e.reg && e.stand && Date.now()-(+localStorage.getItem('db_rosterAt')||0)<ROSTER_FRESCO_MS) return null;
+      return window.ecResyncSilencioso(L.date.slice(0,7)).then(function(ok){
+        if(ok){ try{ localStorage.setItem('db_rosterAt',String(Date.now())); }catch(x){} } return !!ok; }, function(){ return false; });
+    }catch(x){ return null; }
+  }
+  function _esperaRoster(p){
+    if(!p) return Promise.resolve(null);
+    _statLento(CUR.lang==='en'?'Updating your roster: tail number and stand…':'Actualizando tu roster: matrícula y stand…', 600);
+    return Promise.race([p, new Promise(function(r){ setTimeout(function(){ r(false); }, ROSTER_ESPERA_MS); })])
+      .then(function(ok){ _statLentoFin(); return ok; });
+  }
+  var _FON={A:'Alpha',B:'Bravo',C:'Charlie',D:'Delta',E:'Echo',F:'Foxtrot',G:'Golf',H:'Hotel',I:'India',J:'Juliett',K:'Kilo',L:'Lima',M:'Mike',N:'November',O:'Oscar',P:'Papa',Q:'Quebec',R:'Romeo',S:'Sierra',T:'Tango',U:'Uniform',V:'Victor',W:'Whiskey',X:'X-ray',Y:'Yankee',Z:'Zulu'};
+  function _regHablada(r){ return String(r||'').toUpperCase().replace(/[^A-Z0-9]/g,'').split('').map(function(c){ return _FON[c]||c; }).join(' '); }
+  /* El tipo: manda la familia que da eCrews (32A no garantiza un neo); la matrícula sólo la
+     afina (A320 → A320neo) si está fichada y la familia coincide. */
+  function _tipoAvion(e){
+    var m=/^A?3(19|20|21|2A|2N|2B|2Q)/i.exec(String(e.acTypeCode||e.acType||'')), k=m?m[1].toUpperCase():'';
+    var fam=k?({'2A':'A320','2N':'A320','2B':'A321','2Q':'A321'}[k]||'A3'+k):'';
+    var f=null; try{ if(e.reg && window.ldAcDbGet) f=window.ldAcDbGet(e.reg); }catch(x){}
+    var t=String((f&&f.acType)||'').trim();
+    return (t && (!fam || t.toUpperCase().indexOf(fam)===0)) ? t : fam;
+  }
+  function _fraseAvion(e, en){
+    var reg=_regHablada(e.reg), st=String(e.stand||'').trim(), t=_tipoAvion(e);
+    if(!reg && !st && !t) return '';
+    if(en) return 'For your first flight, the aircraft'+(t||reg?' is '+(t?(/^[AEIO]/i.test(t)?'an ':'a ')+t+(reg?', ':''):'')+(reg?'registration '+reg:'')+(st?', on stand '+st:''):' is on stand '+st);
+    return 'Para tu primer vuelo, el avión'+(t||reg?' es '+(t?'un '+t+(reg?', ':''):'')+(reg?(t?'matrícula ':'el ')+reg:'')+(st?', y está en el stand '+st:''):' está en el stand '+st);
+  }
+  /* `legs` = lo que se está contando; `ok` = true/false de la actualización, null si no hizo falta. */
+  function _metAvion(txt, legs, ok){
+    _avionNota='';
+    var en=(CUR.lang==='en'), L=_primerSalto(), M=(legs||[])[0];
+    if(!L || !M || M.flight!==L.flight || M.dep!==L.dep || M.arr!==L.arr) return txt;
+    var e=_entradaDe(L)||{}, reg=e.reg, st=e.stand;
+    if(ok!==null && !(reg&&st)) _avionNota = ok===false ? (en?' · roster not updated':' · no he podido actualizar el roster')
+      : (en?' · eCrews has no '+(reg?'stand':st?'tail number':'tail number or stand')+' yet'
+           :' · eCrews aún no da '+(reg?'el stand':st?'la matrícula':'matrícula ni stand'));
+    var f=_fraseAvion(e, en); if(!f) return txt;
+    if(ok===false && (reg||st)) f+=en?', according to your last roster update':', según la última actualización de tu roster';
+    var ss=_briefSecciones(txt); if(!ss.length) return txt;
+    ss.splice(ss[0].k==='SALUDO'?1:0, 0, {k:'AVION', t:f+'.'});   // al principio, detrás del saludo
+    return ss.map(function(x){ return '[['+x.k+']] '+x.t; }).join('\n···\n');
+  }
   var _micRetried=false;
   async function generate(){
     try{ _bendiceAudio(); }catch(e){}   /* síncrono: todavía dentro del toque */
@@ -73380,27 +73607,44 @@ document.addEventListener('DOMContentLoaded', function(){
     // Al generar: refresca en 2º plano la turbulencia del leg activo (para que ARIA tenga la
     // última versión sin tener que visitar antes el Perfil de ruta). No bloquea el briefing.
     try{ var _plLeg=(SCOPE==='hoy'?(gatherLegs()[0]):(window.__ariaCtx||{}).leg); if(_plLeg && window.getRouteCoords && window.fetchTurbulenceProfile){ var _plco=window.getRouteCoords(_plLeg.dep,_plLeg.arr); if(_plco&&_plco.length>1){ window.fetchTurbulenceProfile(_plco,_plLeg.cruiseFL||300).then(function(tb){ if(tb&&tb.length){ window.__ariaCtx=window.__ariaCtx||{}; window.__ariaCtx.turbData=tb; if(!window.__ariaCtx.leg)window.__ariaCtx.leg=_plLeg; } }).catch(function(){}); } } }catch(e){}
+    var _sy=_rosterAlDia(), _syOk=null, _rehecho=false; _avionNota='';
     try{
       var txt='';
       if(SCOPE==='hoy'){
         var legs=gatherLegs();
         if(!legs.length){ stat(CUR.lang==='en'?'No active flight detected right now.':'No se detecta ningún vuelo activo ahora mismo.'); return _done(); }
         stat(CUR.lang==='en'?'Generating briefing with ARIA…':'Generando briefing con ARIA…');
-        var pos=await getPos(); try{ _locNote(pos); }catch(e){} var _bi=_baseInfo(); var body={secTags:true,legs:legs,pilot:pilotName()||undefined,lang:CUR.lang,localHour:new Date().getHours(),yesterdayRoutes:prevDayRoutes(legs)}; if(pos){ body.userLat=pos.lat; body.userLon=pos.lon; } if(_bi){ body.baseIcao=_bi.icao; body.baseLat=_bi.lat; body.baseLon=_bi.lon; body.baseLabel=_bi.label; }
+        var pos=await getPos(); try{ _locNote(pos); }catch(e){} var _bi=_baseInfo();
+        for(;;){
+        var body={secTags:true,legs:legs,pilot:pilotName()||undefined,lang:CUR.lang,localHour:new Date().getHours(),yesterdayRoutes:prevDayRoutes(legs)}; if(pos){ body.userLat=pos.lat; body.userLon=pos.lon; } if(_bi){ body.baseIcao=_bi.icao; body.baseLat=_bi.lat; body.baseLon=_bi.lon; body.baseLabel=_bi.label; }
         _statLento(CUR.lang==='en'?'Still preparing the briefing — this can take a minute…':'Sigo preparando el briefing — puede tardar un minuto…', 15000);
         var r=await _fetchTecho(BACKEND+'/api/briefing/drive',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify(body)}, BRIEF_TECHO_MS);
         _statLentoFin();
         if(!r.ok){ var j=await r.json().catch(function(){return{};}); stat('⚠ '+_motivoDrive(j,r.status)); return _done(); }
         var d=await r.json(); txt=_visM(d.text||''); try{ if(window.FatigaPerfil) FatigaPerfil.apuntaCoche(d.drive, legs); }catch(e){}
+        if(_rehecho) break;
+        _syOk=await _esperaRoster(_sy); var _ln=gatherLegs();
+        if(!_syOk || !_ln.length || _firmaLegs(_ln)===_firmaLegs(legs)) break;
+        legs=_ln; _rehecho=true; stat(CUR.lang==='en'?'Your roster has changed — redoing the briefing…':'Tu roster ha cambiado — rehago el briefing…');
+        }
+        if(txt) txt=_metAvion(txt, legs, _syOk);
       } else {
         var ctx=window.__ariaCtx||{}; var leg=ctx.leg;
         if(!leg){ stat('No hay vuelo activo en SkyView.'); return _done(); }
         stat(CUR.lang==='en'?'Generating briefing with ARIA…':'Generando briefing con ARIA…');
-        var all=gatherLegs(); var one=all.filter(function(L){ return L.flight===leg.flight && L.dep===leg.dep && L.arr===leg.arr; }); if(!one.length){ var di=(window.iataToIcao&&window.iataToIcao(leg.dep))||leg.dep, ai=(window.iataToIcao&&window.iataToIcao(leg.arr))||leg.arr; one=[{flight:leg.flight,dep:leg.dep,arr:leg.arr,depIcao:di,arrIcao:ai,positioning:!!(leg.positioning||leg.isPositioning||(leg.dep&&String(leg.dep).charAt(0)==='*')),std:stripZ(leg.std),sta:stripZ(leg.sta),acType:leg.acType,arrMs:leg._arrMs,depMs:leg._depMs}]; } else { one=[one[0]]; }
-        var pos=await getPos(); try{ _locNote(pos); }catch(e){} var _bi=_baseInfo(); var lbody={secTags:true,legs:one,pilot:pilotName()||undefined,lang:CUR.lang,localHour:new Date().getHours(),yesterdayRoutes:prevDayRoutes(one)}; if(pos){ lbody.userLat=pos.lat; lbody.userLon=pos.lon; } if(_bi){ lbody.baseIcao=_bi.icao; lbody.baseLat=_bi.lat; lbody.baseLon=_bi.lon; lbody.baseLabel=_bi.label; } _statLento(CUR.lang==='en'?'Still preparing the briefing — this can take a minute…':'Sigo preparando el briefing — puede tardar un minuto…', 15000);
+        var _uno=function(){ var all=gatherLegs(), one=all.filter(function(L){ return L.flight===leg.flight && L.dep===leg.dep && L.arr===leg.arr; }); if(!one.length){ var di=(window.iataToIcao&&window.iataToIcao(leg.dep))||leg.dep, ai=(window.iataToIcao&&window.iataToIcao(leg.arr))||leg.arr; one=[{flight:leg.flight,dep:leg.dep,arr:leg.arr,depIcao:di,arrIcao:ai,positioning:!!(leg.positioning||leg.isPositioning||(leg.dep&&String(leg.dep).charAt(0)==='*')),std:stripZ(leg.std),sta:stripZ(leg.sta),acType:leg.acType,arrMs:leg._arrMs,depMs:leg._depMs}]; } else { one=[one[0]]; } return one; }; var one=_uno();
+        var pos=await getPos(); try{ _locNote(pos); }catch(e){} var _bi=_baseInfo();
+        for(;;){
+        var lbody={secTags:true,legs:one,pilot:pilotName()||undefined,lang:CUR.lang,localHour:new Date().getHours(),yesterdayRoutes:prevDayRoutes(one)}; if(pos){ lbody.userLat=pos.lat; lbody.userLon=pos.lon; } if(_bi){ lbody.baseIcao=_bi.icao; lbody.baseLat=_bi.lat; lbody.baseLon=_bi.lon; lbody.baseLabel=_bi.label; } _statLento(CUR.lang==='en'?'Still preparing the briefing — this can take a minute…':'Sigo preparando el briefing — puede tardar un minuto…', 15000);
         var r2=await _fetchTecho(BACKEND+'/api/briefing/drive',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify(lbody)}, BRIEF_TECHO_MS);
         _statLentoFin();
         if(!r2.ok){ var je=await r2.json().catch(function(){return{};}); stat('⚠ '+_motivoDrive(je,r2.status)); return _done(); } var d2=await r2.json(); txt=_visM(d2.text||''); try{ if(window.FatigaPerfil) FatigaPerfil.apuntaCoche(d2.drive, one); }catch(e){}
+        if(_rehecho) break;
+        _syOk=await _esperaRoster(_sy); var _un=_uno();
+        if(!_syOk || _firmaLegs(_un)===_firmaLegs(one)) break;
+        one=_un; _rehecho=true; stat(CUR.lang==='en'?'Your roster has changed — redoing the briefing…':'Tu roster ha cambiado — rehago el briefing…');
+        }
+        if(txt) txt=_metAvion(txt, one, _syOk);
       }
       if(!txt){ stat('⚠ ARIA no devolvió texto'); return _done(); } LAST_TEXT=txt; LAST_SCOPE=SCOPE; LAST_LEGKEY=(SCOPE==='leg'?_curLegKey():''); LAST_LANG=CUR.lang; LAST_HUELLA=_briefHuella(); try{ localStorage.setItem('db_lastText',txt); localStorage.setItem('db_lastScope',SCOPE); localStorage.setItem('db_lastLegKey',LAST_LEGKEY); localStorage.setItem('db_lastLang',LAST_LANG); localStorage.setItem('db_lastHuella',LAST_HUELLA); localStorage.setItem('db_lastAt',String(Date.now())); }catch(e){}
       renderText(txt); _fase='voz'; paintDeck(); stat('Preparando voz…');
@@ -73408,7 +73652,7 @@ document.addEventListener('DOMContentLoaded', function(){
       // paintDeck (y no cuatro asignaciones sueltas) porque el panel puede haberse
       // remontado mientras se troceaba la voz: hay que repintarlo entero, incluido
       // el reproductor, no solo habilitar los botones del DOM anterior.
-      if(ok){ try{ _offGuarda(); }catch(e){} _fase=''; paintDeck(); stat(CUR.lang==='en'?'▶ Ready · plays offline':'▶ Listo · pulsa play (suena sin cobertura)'); showVoiceDock(false); if(_autoPlayNext){ _autoPlayNext=false; setTimeout(function(){ try{ if(audios.length&&!playing) togglePlay(); }catch(e){} }, 120); } }
+      if(ok){ try{ _offGuarda(); }catch(e){} _fase=''; paintDeck(); stat((CUR.lang==='en'?'▶ Ready · plays offline':'▶ Listo · pulsa play (suena sin cobertura)')+_avionNota); showVoiceDock(false); if(_autoPlayNext){ _autoPlayNext=false; setTimeout(function(){ try{ if(audios.length&&!playing) togglePlay(); }catch(e){} }, 120); } }
     }catch(e){ _statLentoFin();
       if(_esErrRed(e) && !(audios.length&&total>0)){ try{ if(await _offUsa()) return; }catch(_e){} stat(_offMsgNada()); return _done(); }
       stat('⚠ '+_motivoGen(e)); }
