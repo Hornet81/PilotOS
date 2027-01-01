@@ -75,8 +75,12 @@
   }
   function avisa() { try { root.dispatchEvent(new CustomEvent('pilotos-fatiga-sueno')); } catch (e) {} }
 
-  var HOJA = { url: null, msg: '', ocupado: false };
+  var HOJA = { url: null, msg: '', ocupado: false, acepta: false };
+  /* El sueño es dato de salud: sin la casilla no se crea el enlace, y sin enlace
+     no llega nada. El enlace guarda cuándo se creó, o sea cuándo se aceptó. */
+  function acepta(v) { HOJA.acepta = !!v; if (v) dice(''); }
   function creaEnlace() {
+    if (!HOJA.acepta) { dice(L('Marca antes la casilla.', 'Tick the box first.')); var c = document.querySelector('[data-fsu-acepta]'); if (c) c.classList.add('fsu-pide'); return Promise.resolve(); }
     HOJA.ocupado = true; HOJA.msg = ''; repinta();
     return pide('POST', '/api/fatiga/sueno/enlace').then(function (j) {
       HOJA.url = j.url; HOJA.ocupado = false;
@@ -92,7 +96,7 @@
     HOJA.ocupado = true; repinta();
     return Promise.all([pide('DELETE', '/api/fatiga/sueno/enlace'), pide('DELETE', '/api/fatiga/sueno')]).then(function () {
       guarda({ episodios: [], at: null, ult: null, enlace: null, leido: Date.now() });
-      HOJA.url = null; HOJA.ocupado = false; HOJA.msg = L('Desconectado. El sueño recibido se ha borrado.', 'Disconnected. The received sleep has been deleted.');
+      HOJA.url = null; HOJA.ocupado = false; HOJA.acepta = false; HOJA.msg = L('Desconectado. El sueño recibido se ha borrado.', 'Disconnected. The received sleep has been deleted.');
       avisa(); repinta();
     }).catch(function () { HOJA.ocupado = false; HOJA.msg = L('No se ha podido desconectar ahora.', 'Could not disconnect right now.'); repinta(); });
   }
@@ -202,7 +206,8 @@
         '<div class="fsu-ok" data-fsu-ok role="status" aria-live="polite" hidden></div>' +
         '<button type="button" class="fbtnp fbtn-s" data-fsu-comparte onclick="fatSuenoComparte()">' + L('Compartir el enlace', 'Share the link') + '</button>' +
         '<div class="fsub">' + L('Es personal: con él sólo se puede ESCRIBIR tu sueño en PilotOS, nada más. No lo compartas.', 'It is personal: it can only WRITE your sleep into PilotOS, nothing else. Do not share it.') + '</div></div>'
-      : '<button type="button" class="fbtnp" data-fsu-crea onclick="fatSuenoEnlace()"' + (HOJA.ocupado ? ' disabled' : '') + '>' +
+      : '<label class="fsu-acepta" data-fsu-acepta><input type="checkbox"' + (HOJA.acepta ? ' checked' : '') + ' onchange="fatSuenoAcepta(this.checked)"><span>' + L('Acepto que PilotOS guarde mis horas de sueño durante 30 días para calcular mi fatiga. Puedo retirarlo cuando quiera.', 'I agree that PilotOS may store my sleep times for 30 days to estimate my fatigue. I can withdraw this at any time.') + '</span></label>' +
+        '<button type="button" class="fbtnp" data-fsu-crea onclick="fatSuenoEnlace()"' + (HOJA.ocupado ? ' disabled' : '') + '>' +
         (tieneEnlace ? L('Rehacer el enlace (anula el anterior)', 'Make a new link (cancels the old one)') : L('Crear mi enlace', 'Create my link')) + '</button>';
     return '<div class="fov" onclick="if(event.target===this)fatSueno(false)"><div class="fsheet fsu" role="dialog" aria-modal="true" aria-label="' + esc(L('Tu sueño real', 'Your real sleep')) + '">' +
       '<div class="fgrip"></div><div class="flab t-acc">' + L('APPLE SALUD · ATAJO DE IPHONE', 'APPLE HEALTH · IPHONE SHORTCUT') + '</div>' +
@@ -302,6 +307,7 @@
   try { document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && root.__fatST && (root.__fatST.hist || root.__fatST.sueno)) sincroniza(true).then(repinta); }); } catch (e) {}
 
   root.fatSuenoEnlace = creaEnlace;
+  root.fatSuenoAcepta = acepta;
   root.fatSuenoCopia = copia;
   root.fatSuenoComparte = comparte;
   root.fatSuenoComprueba = comprueba;

@@ -547,7 +547,8 @@ function renderLegal() {
     + '<div class="dw-legal-main"><div class="dw-legal-title">' + m.title + '</div>'
     + '<div class="dw-legal-sub">' + m.sub + '</div></div>'
     + '<span class="dw-legal-tag">SEGÚN DOCS</span>'
-    + '</div>';
+    + '</div>'
+    + (_medPendiente() ? '<button type="button" class="doc-cons-av" onclick="openDocSheet(\'medical\')">¿Seguimos guardando tu certificado médico en la nube? Responder ›</button>' : '');
 }
 
 // ── Render: tiles (grid 2 columnas) ─────────────────────────
@@ -672,6 +673,58 @@ function renderHomeDocsCard() {
 }
 function renderDocStatus() { renderWallet(); }
 function toggleDocPreview(id) { openDocSheet(id); }
+
+// ── Consentimiento del certificado médico (1-ene-2027) ──────
+/* Lleva limitaciones (VDL, OML…): es dato de salud y no sale del aparato —ni a
+   la nube ni a la lectura con IA— sin marcar la casilla. `consentAt` viaja con
+   los metadatos del documento. Quien ya lo tenía subido ve una línea en
+   Documentación hasta que conteste; desmarcar lo borra de la nube y lo deja aquí. */
+function _medOk() { return !!(docsData.medical && docsData.medical.consentAt); }
+function _medPendiente() { const d = docsData.medical; return !!(d && d._cloudFile && !d.consentAt && _docCloudOn()); }
+function _medConsHtml() {
+  const on = _medOk(), pend = _medPendiente();
+  return '<label class="doc-cons" id="doc-med-cons"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="docMedConsent(this)">'
+    + '<span>Acepto que PilotOS guarde en la nube y lea con IA mi certificado médico, que puede incluir limitaciones de salud. Puedo retirarlo cuando quiera.</span></label>'
+    + (on ? '' : pend
+      ? '<button type="button" class="doc-cons-no" onclick="docMedQuita()">No, quitarlo de la nube</button>'
+      : '<div class="doc-cons-nota">Sin marcarla, se queda solo en este dispositivo.</div>');
+}
+function _medPide() {
+  showToast('Marca antes la casilla del certificado médico');
+  const el = document.getElementById('doc-med-cons');
+  if (el) { el.classList.add('pide'); try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
+}
+function _medRepinta() { renderWallet(); _docRepintaSiAbierto('medical'); }
+function docMedConsent(chk) {
+  if (!chk.checked) { docMedQuita(); return; }
+  if (!docsData.medical) docsData.medical = {};
+  docsData.medical.consentAt = new Date().toISOString();
+  docsData.medical._ts = Date.now();
+  _docsSaveMeta(true);
+  docCloudPush('medical');
+  const el = document.getElementById('doc-med-cons'); if (el) el.classList.remove('pide');
+  /* La ficha NO se repinta: se perderían las fechas que se estén escribiendo. */
+  document.querySelectorAll('.doc-cons-nota,.doc-cons-no').forEach(function (n) { n.remove(); });
+  renderWallet();
+}
+/* Primero se asegura la copia de ESTE aparato: borrar la nube sin ella perdería
+   el documento. Y sólo se da por retirado si el servidor lo confirma. */
+function docMedQuita() {
+  const d = docsData.medical; if (!d) return;
+  const mal = function () { showToast('⚠ No se ha podido quitar de la nube. Revisa la conexión.'); _medRepinta(); };
+  const hecho = function () {
+    delete d.consentAt; d._cloudFile = false; d._ts = Date.now(); delete _docUrls.medical;
+    _docsSaveMeta(true); _medRepinta();
+  };
+  if (!d._cloudFile) { hecho(); return; }
+  const token = _docAuthToken(); if (!token) { mal(); return; }
+  _docAseguraArchivo('medical', function () {
+    if ((d._np || (_docUrls.medical || []).length) && !_docTiene('medical')) { mal(); return; }
+    fetch(ldBackendUrl() + '/api/documents/medical', { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); hecho(); showToast('✓ Quitado de la nube. Sigue en este dispositivo.'); })
+      .catch(mal);
+  });
+}
 
 // ── Ficha de detalle (bottom sheet) ─────────────────────────
 function _sheetFieldsHtml(id, d) {
@@ -831,7 +884,7 @@ function openDocSheet(id) {
   if (d.fileName || d._np) {
     const offOk = docIsOffline(id);
     rows += '<div class="doc-sheet-row"><span class="k">Sin conexión</span><span class="v" style="color:' + (offOk ? '#4ADE80' : '#FBBF24') + '">'
-      + (offOk ? 'Guardado en el dispositivo' + (_docCloudPlan() ? ' y en la nube' : ' (solo aquí · plan Free)')
+      + (offOk ? 'Guardado en el dispositivo' + (id === 'medical' && !_medOk() && !d._cloudFile ? '' : _docCloudPlan() ? ' y en la nube' : ' (solo aquí · plan Free)')
                : '<span onclick="docDownloadAllOffline()" style="cursor:pointer;text-decoration:underline">No descargado · tocar para bajarlo</span>') + '</span></div>';
   }
   // Descarga offline
@@ -856,6 +909,7 @@ function openDocSheet(id) {
       + '<label class="doc-upload-single"><input type="file" accept="image/*,application/pdf" onchange="handleDocUpload(\'' + id + '\',this)">📎 Añadir página</label>'
       + '<label class="doc-upload-single camera"><input type="file" accept="image/*" capture="environment" onchange="handleDocUpload(\'' + id + '\',this)">📷 Cámara</label>'
     + '</div><div style="font-size:10px;opacity:.55;text-align:center;margin-top:6px">Una o varias páginas · imagen o PDF · máx 5 MB c/u</div></div>'
+    + (id === 'medical' ? _medConsHtml() : '')
     + _docPagesStripHtml(id)
     + _sheetFieldsHtml(id, d)
     + '<div style="display:flex;gap:10px;margin-top:16px">'
@@ -1158,6 +1212,7 @@ function docScan(id) {
     showToast('El escaneo con IA está disponible en Pro y Unlimited');
     return;
   }
+  if (id === 'medical' && !_medOk()) { _medPide(); return; }
   openScanner(id);
 }
 function _scanOv() {
@@ -1625,6 +1680,7 @@ function _docAvisaPlan() {
 }
 function docCloudPush(id) {
   if (!_docCloudOn()) return;
+  if (id === 'medical' && !_medOk()) return;   // dato de salud: sin la casilla no sale del aparato
   const d = docsData[id]; if (!d) return;
   const token = _docAuthToken(); if (!token) return;
   const data = {};
@@ -1738,6 +1794,11 @@ function docCloudPull(force, cb) {
       if (!j || !j.documents) { if (cb) cb({ ok: false, reason: 'empty' }); return; }
       let changed = false;
       const docsN = j.documents.length, cola = [];
+      /* Retirado en otro aparato: aquí también, o el próximo guardado lo volvería a subir. */
+      const med = docsData.medical;
+      if (med && med._cloudFile && !j.documents.some(function (x) { return x.doc_id === 'medical'; })) {
+        delete med.consentAt; med._cloudFile = false; changed = true;
+      }
       j.documents.forEach(function (rd) {
         const id = rd.doc_id, remoteTs = Date.parse(rd.updated_at) || 0;
         const local = docsData[id], localTs = (local && local._ts) || 0;

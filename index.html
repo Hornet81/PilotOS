@@ -188,9 +188,9 @@ html.zooming *, html.zooming *::before, html.zooming *::after{
 }
 </style>
 
-  <meta name="version" content="Estable.1426">
+  <meta name="version" content="Estable.1432">
   <!-- Versión embebida en el build (la inyecta scripts/stamp-version.js) = lo que ESTE HTML ejecuta -->
-  <script>window.__PILOTOS_VERSION__={"version":"Estable.1426","builtAt":"2026-12-31T15:14:51Z","commit":"90505bd0","channel":"stable"};</script>
+  <script>window.__PILOTOS_VERSION__={"version":"Estable.1432","builtAt":"2027-01-01T20:21:37Z","commit":"f812703","channel":"stable"};</script>
   <!-- Idioma de la interfaz. Va en el <head> y ANTES que nada que pinte texto: el
        traductor observa el DOM desde que el parser empieza el <body>. En español no hace nada. -->
   <script src="js/i18n.js"></script>
@@ -685,6 +685,7 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
 .doc-upload-btn:hover{background:rgba(124,58,237,.08);border-color:rgba(124,58,237,.5)}
 .doc-date-form{padding:0 16px 16px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .doc-date-input{}
+.doc-cons{display:flex;align-items:center;gap:9px;min-height:44px;margin-top:8px;font-size:11px;line-height:1.4;color:#C9C3DC;cursor:pointer}.doc-cons input{flex:0 0 auto;width:17px;height:17px;margin:0;accent-color:#7C5CF0}.doc-cons.pide{outline:1.5px solid #F59E0B;outline-offset:3px;border-radius:8px}.doc-cons-nota{font-size:10.5px;color:#C9C3DC;margin:0 0 14px 26px}.doc-cons-no,.doc-cons-av{min-height:44px;border:0;background:none;padding:0;font:600 11px inherit;font-family:inherit;text-align:left;text-decoration:underline;cursor:pointer}.doc-cons-no{color:#C9C3DC;margin-left:26px}.doc-cons-av{display:block;width:100%;padding:0 4px;color:#C9C3DC}html.day .doc-cons,html.day .doc-cons-nota,html.day .doc-cons-no,html.day .doc-cons-av{color:#475569}
 .doc-date-input label{font-size:10px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px;display:block}
 .doc-date-input input{width:100%;font-family:'Space Mono','SF Mono','Fira Code','Courier New',monospace;font-size:12px;padding:8px 10px;border:1px solid rgba(30,58,164,.15);border-radius:10px;background:#FFFFFF;color:#0F172A}
 .doc-date-input input:focus{outline:none;border-color:rgba(124,58,237,.5)}
@@ -62091,7 +62092,9 @@ async function pagDoAuth() {
     clearTimeout(_timer); clearTimeout(_h1); clearTimeout(_h2); clearTimeout(_h3);
     var data = await res.json();
     if (!res.ok) {
-      err.textContent = data.error || 'Error al autenticar. Inténtalo de nuevo.';
+      // Cuenta pendiente: no se explica qué se mira (decisión del piloto, 1-ene-2027).
+      err.textContent = data.estado === 'revision' ? 'Tu solicitud está en curso. Te llegará la respuesta por correo.'
+        : (data.error || 'Error al autenticar. Inténtalo de nuevo.');
       err.classList.add('show');
       // Fallada o caducada: se pide otra (la misma ya no vale). «Demasiado rápido» conserva la suya.
       if (!isLogin && data.verificacion && data.verificacion !== 'rapido') { try { pagVerifCarga(true); } catch(e){} }
@@ -62101,8 +62104,8 @@ async function pagDoAuth() {
         err.style.color = '#4ADE80';
         // Los dos finales NO se pueden decir igual: en uno hay que abrir el correo, en el otro esperar.
         err.textContent = data.estado === 'revision'
-          ? '✅ Solicitud recibida. No hemos podido verificar tus datos automáticamente: te escribimos en 24-48 horas.'
-          : '✅ Datos verificados. Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.';
+          ? '✅ Solicitud enviada. En 24 horas tendrás la respuesta en tu correo.'
+          : '✅ Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.';
         err.classList.add('show');
         btn.disabled = false;
         btn.textContent = 'Crear cuenta →';
@@ -66044,7 +66047,6 @@ function rstatsCambiosHTML(cache, meses){
       <div class="pag-field">
         <label for="pag-cq-nom">Nombre de chequeo</label>
         <input id="pag-cq-nom" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="NOMBRE DE CHEQUEO">
-        <div class="pag-nota">Tal como sale en la lista de tripulación: a veces es sólo el apellido y a veces nombre y apellido juntos. Con los dos comprobamos que eres piloto de Vueling.</div>
       </div>
 
       <!-- ── VERIFICACIÓN ── «Hay correos que entran que son falsos» (dic-2026).

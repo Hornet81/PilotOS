@@ -51,6 +51,9 @@
     'Ese correo no parece correcto. Revísalo.': 'That email does not look right. Please check it.',
     '✅ Datos verificados. Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.':
       '✅ Details verified. We have sent you an email: open it and confirm to get in. Check your spam folder too.',
+    '✅ Solicitud enviada. En 24 horas tendrás la respuesta en tu correo.': '✅ Request sent. You will have our answer by email within 24 hours.',
+    '✅ Te hemos mandado un correo: ábrelo y confírmalo para entrar. Mira también en spam.': '✅ We have sent you an email: open it and confirm it to sign in. Check your spam folder too.',
+    'Tu solicitud está en curso. Te llegará la respuesta por correo.': 'Your request is in progress. You will get our answer by email.',
     '✅ Solicitud recibida. No hemos podido verificar tus datos automáticamente: te escribimos en 24-48 horas.':
       '✅ Request received. We could not verify your details automatically: we will email you within 24-48 hours.',
     'Te falta confirmar tu correo. Te acabamos de mandar otro enlace: mira también en spam.':
