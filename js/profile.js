@@ -996,7 +996,7 @@
 
     h += '<div class="pp-sh"><span>Identidad · EASA FCL.050</span><span style="letter-spacing:0;opacity:.8">🔒 solo aquí</span></div><div class="pp-card">' +
       _fila('👤', 'Nombre legal', 'El que se imprime en el logbook', 'nombre', 'Nombre y apellidos', '150px') +
-      _fila('🪪', 'Nº de licencia', 'Va en la cabecera del logbook', 'licencia', 'ES.FCL.—', '140px') +
+      _fila('🪪', 'Nº de licencia', 'Va en la cabecera del logbook', 'licencia', 'ESP.FCL.00000000', '170px') +
       _fila('🏛️', 'Autoridad', 'Quién la emite', 'autoridad', 'AESA', '90px') +
       // La firma va aquí porque es lo que certifica el logbook ante la autoridad.
       // Se enseña GRANDE, en su recuadro debajo de la fila: es lo que va a salir impreso

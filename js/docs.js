@@ -739,7 +739,7 @@ function _sheetFieldsHtml(id, d) {
       + '<div class="doc-date-input" style="margin-top:10px"><label>Nº / CID</label><input type="text" id="doc-' + id + '-number" value="' + _esc(d.number) + '"></div>';
   }
   if (id === 'license') {
-    return num('Nº de licencia', 'ESP.FCL.00023776')
+    return num('Nº de licencia', 'ESP.FCL.00000000')
       + '<div class="doc-date-input" style="margin-bottom:10px"><label>Tipos de licencia</label><input type="text" id="doc-' + id + '-types" value="' + _esc((d.types || []).join(' · ')) + '" placeholder="ATPL(A) · CPL(A) · PPL(A)"></div>'
       + '<div class="doc-date-input" style="margin-bottom:8px"><label>Habilitaciones · edita las fechas (vacío = sin caducidad)</label></div>' + _ratingsEditHtml(d.ratings, 'doc-' + id);
   }
@@ -1536,7 +1536,7 @@ function _scanFieldsHtml(data) {
         + '<input type="date" id="scan-lang-until" value="' + _esc(lp.valid_until) + '">'
         + '</div></div>'
       : '';
-    return textFld('Nº de licencia', 'scan-number', data.number, 'ESP.FCL.00023776')
+    return textFld('Nº de licencia', 'scan-number', data.number, 'ESP.FCL.00000000')
       + textFld('Tipos de licencia', 'scan-types', typesStr, 'ATPL(A) · CPL(A) · PPL(A)')
       + '<div class="scan-fld"><label>Habilitaciones detectadas · revisa las fechas (vacío = sin caducidad)</label>' + _ratingsEditHtml(data.ratings, 'scan') + '</div>'
       + lpBlock;

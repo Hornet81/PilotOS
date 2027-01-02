@@ -103,6 +103,11 @@
     if (frac) r = new Date(r.getTime() + frac * 30.4375 * 864e5);
     return r;
   }
+  /* El nivel nuevo se aplica el mes SIGUIENTE a cumplir la permanencia (1-ene-2027,
+     dicho por una piloto: contrato de febrero, cambio en marzo). El convenio no lo
+     escribe. La permanencia del nivel que viene se cuenta desde que se CUMPLE, no
+     desde que se aplica: si no, cada nivel arrastraría un mes más. */
+  function mesSiguiente(d) { return d ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)) : null; }
   function mesesEntre(a, b) { return (b.getTime() - a.getTime()) / (30.4375 * 864e5); }
   function minEntrada(e) {
     var t = String(e.block || e.flightTime || '');
@@ -219,21 +224,24 @@
         for (var k = 0; k < i0; k++) anosAntes += tabla[ord[k]].anos;
         fNivel = sumaMeses(cont, anosAntes * 12);
         if (i0 > 0) fuenteN = 'estimada';
-        if (i0 > 0 && fNivel > now) fNivel = null;
+        if (i0 > 0 && mesSiguiente(fNivel) > now) fNivel = null;
       }
       if (!fNivel) fuenteN = 'desconocida';
     }
-    out.fechaNivel = fNivel ? iso(fNivel) : null;
+    out.fechaNivel = fNivel ? iso(fuenteN === 'estimada' ? mesSiguiente(fNivel) : fNivel) : null;
+    /* Un día 1 del piloto o de sus nóminas es el día en que se le APLICÓ el nivel: la
+       permanencia se cumplió el mes de antes. Sin esto el siguiente saldría un mes tarde. */
+    if (fNivel && (fuenteN === 'piloto' || fuenteN === 'nominas') && fNivel.getUTCDate() === 1) fNivel = new Date(fNivel.getTime() - 864e5);
     out.fechaNivelFuente = fuenteN;
 
     var hfAhora = out.hf.total, ritmo = out.hf.ritmoMes || 0;
     var hfEn = function (d) { return hfAhora + ritmo * Math.max(0, mesesEntre(now, d)); };
 
     // Escalera: del nivel actual al último, cada peldaño con su fecha estimada.
-    var escalera = [], desde = fNivel;
+    var escalera = [], desde = fNivel, aplicado = out.fechaNivel;
     for (var i = i0; i < ord.length; i++) {
       var n = ord[i], p = tabla[n];
-      var step = { nivel: n, desde: desde ? iso(desde) : null, anual: anualFijo(inp.tablas, esp, n), actual: i === i0 };
+      var step = { nivel: n, desde: aplicado, anual: anualFijo(inp.tablas, esp, n), actual: i === i0 };
       escalera.push(step);
       if (!p || i === ord.length - 1) { step.indefinida = !p; break; }
       if (!desde) { step.req = p; continue; }
@@ -245,16 +253,19 @@
       }
       var fSale = fT;
       if (fH && fH < fT) { fSale = fH; via = 'horas'; }
-      step.salida = iso(fSale); step.via = via; step.req = p;
+      var fAplica = mesSiguiente(fSale);
+      step.cumple = iso(fSale); step.salida = iso(fAplica); step.via = via; step.req = p;
       step.fechaTiempo = iso(fT); step.fechaHoras = fH ? iso(fH) : null;
       if (i === i0) {
         var totM = p.anos * 12;
         step.progTiempo = Math.max(0, Math.min(1, mesesEntre(desde, now) / totM));
         if (p.hf) step.progHoras = Math.max(0, Math.min(1, hfAhora / p.hf));
-        step.cumplido = fSale <= now;
+        // Por horas ya alcanzadas no se sabe CUÁNDO se alcanzaron: se da por cumplido.
+        step.cumplido = fAplica <= now || (via === 'horas' && hfAhora >= p.hf);
         if (step.cumplido) step.cumplidoPor = (fT <= now) ? 'tiempo' : 'horas';
       }
-      desde = fSale < now && i === i0 ? now : fSale;
+      desde = step.cumplido ? now : fSale;
+      aplicado = iso(step.cumplido ? now : fAplica);
     }
     out.escalera = escalera;
     out.siguiente = escalera.length > 1 ? escalera[1] : null;
@@ -516,6 +527,8 @@
           (p.hf ? '<div class="c-or">' + L('— o lo que antes llegue (Art. 4.11) —', '— or whichever comes first (Art. 4.11) —') + '</div>' +
             '<div class="c-bar' + (st.via === 'horas' ? ' win' : '') + '"><div class="h"><span>' + L('Horas factorizadas', 'Factored hours') + '</span><b>' + hh(r.hf.total) + ' / ' + hh(p.hf) + (st.fechaHoras ? ' · ' + fMes(st.fechaHoras) : '') + '</b></div><div class="t"><div class="f" style="width:' + Math.round((st.progHoras || 0) * 100) + '%"></div></div></div>' : '') +
         '</div>' +
+        (st.salida ? '<div class="c-src" data-car-aplica="1">' + (st.cumplido ? '' : L('Cumples la permanencia en ', 'You complete the time-in-level in ') + fMes(st.cumple) + '. ') +
+          L('El cambio de nivel se aplica el mes siguiente a cumplirla.', 'The level change applies the month after you complete it.') + '</div>' : '') +
         '<div class="c-src" data-car-tabla="' + (r.transitoria.aplica ? 'III' : 'IV') + '">' + (r.transitoria.aplica
           ? L('<b>Se te aplica la permanencia del III Convenio</b>: tu contrato es anterior a noviembre de 2024.', '<b>The III Agreement time-in-level applies to you</b>: your contract is earlier than November 2024.')
           : L('<b>Se te aplica la permanencia del IV Convenio</b>: tu contrato es de noviembre de 2024 o posterior.', '<b>The IV Agreement time-in-level applies to you</b>: your contract is from November 2024 or later.')) + '</div>' +
